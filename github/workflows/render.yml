@@ -1,0 +1,75 @@
+name: Render Remotion Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "ID du job dans jobs/<job_id>.json"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Cache node_modules
+        id: cache-npm
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            ~/.cache/remotion
+          key: ${{ runner.os }}-remotion-${{ hashFiles('package.json') }}
+
+      - name: Install dependencies
+        if: steps.cache-npm.outputs.cache-hit != 'true'
+        run: npm install --no-audit --no-fund
+
+      - name: Install Chromium system dependencies (Ubuntu)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 || true
+
+      - name: Ensure Remotion Chrome Headless Shell
+        run: npx remotion browser ensure
+
+      - name: Render MP4 with Remotion
+        run: node render-job.mjs "${{ inputs.job_id }}"
+
+      - name: Create renders release if missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view renders >/dev/null 2>&1 || gh release create renders --title "Rendus Remotion" --notes "Vidéos générées automatiquement par SportCadre"
+
+      - name: Upload MP4 to Release renders
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload renders "out/${{ inputs.job_id }}.mp4" --clobber
+
+      - name: Upload MP4 as Workflow Artifact (backup)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.job_id }}
+          path: out/${{ inputs.job_id }}.mp4
+          retention-days: 7
+
+      - name: Clean temporary job JSON
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git rm -f "jobs/${{ inputs.job_id }}.json" || true
+          git commit -m "chore: clean job ${{ inputs.job_id }}" || true
+          git push || true
