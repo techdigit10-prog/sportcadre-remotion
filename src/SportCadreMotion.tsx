@@ -116,20 +116,26 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
         style={{
           position: 'absolute',
           bottom: 240,
-          left: 60,
-          right: 60,
+          left: 48,
+          right: 48,
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'center',
+          alignItems: 'center',
+          gap: '8px 14px',
           textAlign: 'center',
-          fontSize: 54,
+          fontSize: 48,
           fontWeight: 900,
-          lineHeight: 1.28,
+          lineHeight: 1.24,
           textShadow: '0 4px 18px rgba(0,0,0,0.9)',
+          fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
         }}
       >
         {words.slice(Math.max(0, activeWord - 3), activeWord + 4).map((w, idx) => {
           const realIdx = Math.max(0, activeWord - 3) + idx;
           const isCur = realIdx === activeWord;
           return (
-            <span key={realIdx} style={{ color: isCur ? '#F2A93B' : '#FFFFFF', marginRight: 14 }}>
+            <span key={realIdx} style={{ color: isCur ? '#F2A93B' : '#FFFFFF' }}>
               {w}
             </span>
           );
@@ -219,7 +225,7 @@ const ShowcaseOverlay: React.FC<{ stats: MotionStat[]; clip: ClipPayload; frame:
               }}>
                 <div style={{ fontSize: 44 }}>{st.icon}</div>
                 <div>
-                  <div style={{ fontSize: 40, fontWeight: 900 }}>{st.valueText}</div>
+                  <div style={{ fontSize: 40, fontWeight: 900 }}>{`${(st as any).prefix || ''}${st.valueText}${(st as any).suffix || ''}`}</div>
                   <div style={{ fontSize: 20, fontWeight: 800, color: st.accent }}>{st.label}</div>
                 </div>
               </div>
