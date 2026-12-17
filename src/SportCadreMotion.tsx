@@ -1,5 +1,14 @@
 import React from 'react';
-import { AbsoluteFill, Audio, Img, Sequence, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import {
+  AbsoluteFill,
+  Audio,
+  Img,
+  Sequence,
+  interpolate,
+  spring,
+  useCurrentFrame,
+  useVideoConfig,
+} from 'remotion';
 
 export interface MotionStat {
   wordIdx: number;
@@ -8,6 +17,8 @@ export interface MotionStat {
   label: string;
   icon: string;
   accent: string;
+  prefix?: string;
+  suffix?: string;
   layout?: 'left' | 'right' | 'top';
 }
 
@@ -20,6 +31,7 @@ export interface MotionDuel {
   rightName: string;
   valA: number;
   valB: number;
+  isInt?: boolean;
   suffix?: string;
   metric?: string;
   leftImageUrl?: string;
@@ -46,9 +58,31 @@ export interface MotionProps {
   actuFootLogoDataUrl?: string;
 }
 
-const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> = ({ clip, actuFootLogoDataUrl }) => {
+const getTheme = (category?: string, role?: string) => {
+  const c = (category || '').toLowerCase();
+  if (role === 'cta') return { primary: '#FF2D55', secondary: '#F2A93B', glow: 'rgba(255,45,85,0.42)', textOnPrimary: '#FFFFFF' };
+  if (c.includes('transfert') || c.includes('mercato')) return { primary: '#10B981', secondary: '#C9FF3D', glow: 'rgba(16,185,129,0.38)', textOnPrimary: '#061510' };
+  if (c.includes('hook') || c.includes('duel') || c.includes('clash')) return { primary: '#E11D48', secondary: '#F2A93B', glow: 'rgba(225,29,72,0.42)', textOnPrimary: '#FFFFFF' };
+  if (c.includes('autre') || c.includes('info')) return { primary: '#F2A93B', secondary: '#5CC8FF', glow: 'rgba(242,169,59,0.36)', textOnPrimary: '#0B0F14' };
+  return { primary: '#B51740', secondary: '#5CC8FF', glow: 'rgba(181,23,64,0.40)', textOnPrimary: '#FFFFFF' };
+};
+
+const formatCounter = (val: number, origStr: string) => {
+  const hasComma = origStr.includes(',');
+  const hasSpace = /[\s\u00a0]/.test(origStr);
+  let out = hasComma ? val.toFixed(2).replace(/0$/, '').replace('.', ',') : String(Math.round(val));
+  if (hasSpace && !hasComma) {
+    out = String(Math.round(val)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  }
+  return out;
+};
+
+const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> = ({
+  clip,
+  actuFootLogoDataUrl,
+}) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { fps, durationInFrames } = useVideoConfig();
   const elapsed = frame / fps;
   const words = (clip.subtitle || '').trim().split(/\s+/).filter(Boolean);
   const totalWords = Math.max(1, words.length);
@@ -58,12 +92,40 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
   const duels = clip.duels || [];
   const stats = clip.stats || [];
   const duel = duels[0];
+  const theme = getTheme(clip.category, clip.role);
 
-  const cardEnter = spring({ frame, fps, config: { damping: 14, stiffness: 140 } });
+  const sceneProgress = Math.min(1, frame / Math.max(1, durationInFrames - 1));
+  const enterSpring = spring({ frame, fps, config: { damping: 14, stiffness: 135 } });
+  const exitFade = interpolate(frame, [Math.max(0, durationInFrames - 8), durationInFrames], [1, 0], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+  const bgScale = interpolate(sceneProgress, [0, 1], [1.14, 1.24]);
+  const bgShiftX = interpolate(sceneProgress, [0, 1], [-12, 12]);
+  const sheenPos = interpolate(frame % (fps * 3.2), [0, fps * 1.1], [-140, 220], {
+    extrapolateRight: 'clamp',
+  });
+
+  const isCtaYt = clip.role === 'cta' && /lien\s+en\s+bio|youtube|actu\s+foot/i.test(clip.subtitle || '');
+  const labelText = duel
+    ? (duel.metric || 'DUEL').toUpperCase()
+    : clip.role === 'cta'
+      ? 'TON AVIS ?'
+      : (clip.category || 'ACTU').toUpperCase();
 
   return (
-    <AbsoluteFill style={{ backgroundColor: '#0B0F14', fontFamily: 'Inter, system-ui, sans-serif', color: '#fff' }}>
+    <AbsoluteFill
+      style={{
+        backgroundColor: '#070B12',
+        fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+        color: '#FFFFFF',
+        overflow: 'hidden',
+        opacity: exitFade,
+      }}
+    >
       {clip.voiceoverDataUrl ? <Audio src={clip.voiceoverDataUrl} /> : null}
+
+      {/* 1. Blurred Parallax Photo Backdrop */}
       {clip.imageDataUrl ? (
         <Img
           src={clip.imageDataUrl}
@@ -73,161 +135,652 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
             width: '100%',
             height: '100%',
             objectFit: 'cover',
-            filter: 'blur(42px) brightness(0.32) saturate(1.25)',
-            transform: 'scale(1.15)',
+            filter: 'blur(44px) brightness(0.30) saturate(1.38)',
+            transform: `scale(${bgScale}) translateX(${bgShiftX}px)`,
           }}
         />
       ) : null}
 
-      {/* Top Category Badge */}
+      {/* 2. Subtle Broadcast Grid & Ambient Glow Orbs */}
       <div
         style={{
           position: 'absolute',
-          top: 120,
+          inset: 0,
+          backgroundImage:
+            'linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)',
+          backgroundSize: '64px 64px',
+          opacity: 0.55,
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          top: -180,
           left: '50%',
-          transform: `translateX(-50%) rotate(-1.8deg) scale(${cardEnter})`,
-          backgroundColor: clip.role === 'cta' || clip.category === 'autre' ? '#F2A93B' : '#B51740',
-          color: clip.role === 'cta' || clip.category === 'autre' ? '#0B0F14' : '#FFFFFF',
-          padding: '10px 32px',
-          borderRadius: 12,
-          fontSize: 34,
-          fontWeight: 900,
-          letterSpacing: 1.5,
-          boxShadow: '0 12px 28px rgba(0,0,0,0.6)',
+          width: 900,
+          height: 520,
+          transform: 'translateX(-50%)',
+          borderRadius: '50%',
+          background: `radial-gradient(circle, ${theme.glow} 0%, rgba(0,0,0,0) 70%)`,
+          filter: 'blur(20px)',
+        }}
+      />
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background:
+            'linear-gradient(180deg, rgba(5,8,14,0.62) 0%, rgba(5,8,14,0.22) 40%, rgba(5,8,14,0.72) 78%, rgba(4,6,11,0.95) 100%)',
+        }}
+      />
+
+      {/* 3. Top Progress Track */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 56,
+          left: 56,
+          right: 56,
+          height: 6,
+          borderRadius: 99,
+          backgroundColor: 'rgba(255,255,255,0.16)',
+          overflow: 'hidden',
         }}
       >
-        {(clip.category || 'ACTU').toUpperCase()}
+        <div
+          style={{
+            width: `${Math.round(sceneProgress * 100)}%`,
+            height: '100%',
+            borderRadius: 99,
+            background: `linear-gradient(90deg, ${theme.primary}, ${theme.secondary})`,
+          }}
+        />
       </div>
 
-      {/* Duel Layout vs Standard/Motion Showcase */}
+      {/* 4. Top Broadcast Badge (Tilted Ribbon) */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 98,
+          left: '50%',
+          transform: `translateX(-50%) rotate(-2deg) scale(${enterSpring})`,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 12,
+          background: `linear-gradient(135deg, ${theme.primary}, ${theme.primary}dd)`,
+          color: theme.textOnPrimary,
+          padding: '12px 34px',
+          borderRadius: 14,
+          fontSize: 33,
+          fontWeight: 900,
+          letterSpacing: 1.8,
+          border: '2px solid rgba(255,255,255,0.28)',
+          boxShadow: `0 14px 34px rgba(0,0,0,0.62), 0 0 28px ${theme.glow}`,
+        }}
+      >
+        <span
+          style={{
+            width: 12,
+            height: 12,
+            borderRadius: 99,
+            backgroundColor: theme.textOnPrimary,
+            opacity: 0.65 + 0.35 * Math.sin(elapsed * 8),
+          }}
+        />
+        {labelText}
+      </div>
+
+      {/* 5. Main Stage: Duel Split vs Showcase / Standard Broadcast Card */}
       {duel ? (
-        <DuelOverlay duel={duel} clip={clip} frame={frame} fps={fps} elapsed={elapsed} totalWords={totalWords} speechWin={speechWin} />
+        <DuelOverlay
+          duel={duel}
+          clip={clip}
+          fps={fps}
+          elapsed={elapsed}
+          totalWords={totalWords}
+          speechWin={speechWin}
+          theme={theme}
+        />
       ) : (
-        <ShowcaseOverlay stats={stats} clip={clip} frame={frame} fps={fps} elapsed={elapsed} totalWords={totalWords} speechWin={speechWin} />
+        <ShowcaseOverlay
+          stats={stats}
+          clip={clip}
+          fps={fps}
+          elapsed={elapsed}
+          totalWords={totalWords}
+          speechWin={speechWin}
+          theme={theme}
+          sheenPos={sheenPos}
+        />
       )}
 
-      {/* Actu Foot YouTube End-Card on CTA */}
-      {clip.role === 'cta' && /lien\s+en\s+bio|youtube|actu\s+foot/i.test(clip.subtitle || '') ? (
-        <ActuFootBanner elapsed={elapsed} logo={actuFootLogoDataUrl} />
-      ) : null}
+      {/* 6. Animated CTA Banner (Actu Foot YouTube) */}
+      {isCtaYt ? <ActuFootBanner elapsed={elapsed} fps={fps} logo={actuFootLogoDataUrl} /> : null}
 
-      {/* Kinetic Word-by-Word Subtitles */}
+      {/* 7. Subtle Watermark / Brand Signature */}
       <div
         style={{
           position: 'absolute',
-          bottom: 240,
-          left: 48,
-          right: 48,
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'center',
-          alignItems: 'center',
-          gap: '8px 14px',
-          textAlign: 'center',
-          fontSize: 48,
-          fontWeight: 900,
-          lineHeight: 1.24,
-          textShadow: '0 4px 18px rgba(0,0,0,0.9)',
-          fontFamily: 'Inter, system-ui, -apple-system, sans-serif',
+          bottom: 130,
+          left: '50%',
+          transform: 'translateX(-50%)',
+          fontSize: 22,
+          fontWeight: 800,
+          letterSpacing: 3,
+          color: 'rgba(255,255,255,0.34)',
+          textTransform: 'uppercase',
         }}
       >
-        {words.slice(Math.max(0, activeWord - 3), activeWord + 4).map((w, idx) => {
-          const realIdx = Math.max(0, activeWord - 3) + idx;
-          const isCur = realIdx === activeWord;
-          return (
-            <span key={realIdx} style={{ color: isCur ? '#F2A93B' : '#FFFFFF' }}>
-              {w}
-            </span>
-          );
-        })}
+        @LEBARCA24H
       </div>
+
+      {/* 8. Kinetic Broadcast Subtitles Pill */}
+      {words.length > 0 ? (
+        <div
+          style={{
+            position: 'absolute',
+            bottom: 205,
+            left: 44,
+            right: 44,
+            display: 'flex',
+            justifyContent: 'center',
+          }}
+        >
+          <div
+            style={{
+              maxWidth: 980,
+              padding: '18px 28px',
+              borderRadius: 24,
+              backgroundColor: 'rgba(6,10,18,0.68)',
+              border: '1px solid rgba(255,255,255,0.12)',
+              backdropFilter: 'blur(10px)',
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'center',
+              alignItems: 'center',
+              gap: '8px 14px',
+              textAlign: 'center',
+              boxShadow: '0 14px 34px rgba(0,0,0,0.5)',
+            }}
+          >
+            {words.slice(Math.max(0, activeWord - 3), activeWord + 4).map((w, idx) => {
+              const realIdx = Math.max(0, activeWord - 3) + idx;
+              const isCur = realIdx === activeWord;
+              return (
+                <span
+                  key={realIdx}
+                  style={{
+                    fontSize: isCur ? 50 : 45,
+                    fontWeight: 900,
+                    lineHeight: 1.2,
+                    color: isCur ? '#F2A93B' : '#FFFFFF',
+                    transform: isCur ? 'scale(1.06)' : 'scale(1)',
+                    textShadow: isCur
+                      ? '0 0 18px rgba(242,169,59,0.55), 0 4px 12px rgba(0,0,0,0.9)'
+                      : '0 3px 12px rgba(0,0,0,0.92)',
+                  }}
+                >
+                  {w}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
     </AbsoluteFill>
   );
 };
 
-const DuelOverlay: React.FC<{ duel: MotionDuel; clip: ClipPayload; frame: number; fps: number; elapsed: number; totalWords: number; speechWin: number }> = ({
-  duel, clip, fps, elapsed, totalWords, speechWin,
-}) => {
+const DuelOverlay: React.FC<{
+  duel: MotionDuel;
+  clip: ClipPayload;
+  fps: number;
+  elapsed: number;
+  totalWords: number;
+  speechWin: number;
+  theme: ReturnType<typeof getTheme>;
+}> = ({ duel, clip, fps, elapsed, totalWords, speechWin }) => {
   const triggerR = Math.max(0.35, (duel.rightWordIdx / totalWords) * speechWin - 0.18);
   const showRight = elapsed >= triggerR;
-  const shiftP = showRight ? spring({ frame: Math.round((elapsed - triggerR) * fps), fps, config: { damping: 14 } }) : 0;
-  const leftX = interpolate(shiftP, [0, 1], [325, 88]);
-  const cntL = Math.round(duel.valA * Math.min(1, elapsed / 0.5));
+  const shiftP = showRight
+    ? spring({ frame: Math.round((elapsed - triggerR) * fps), fps, config: { damping: 13, stiffness: 130 } })
+    : 0;
+  const leftX = interpolate(shiftP, [0, 1], [325, 62]);
+  const cntL = Math.round(duel.valA * Math.min(1, elapsed / 0.55));
   const cntR = showRight ? Math.round(duel.valB * Math.min(1, (elapsed - triggerR) / 0.45)) : 0;
   const ratio = duel.valA / Math.max(1, duel.valA + duel.valB);
+  const strL = `${cntL}${duel.suffix || ''}`;
+  const strR = `${cntR}${duel.suffix || ''}`;
+  const sizeFor = (s: string) => (s.length > 7 ? 70 : s.length > 5 ? 90 : 112);
 
   return (
     <>
-      <div style={{ position: 'absolute', top: 270, left: leftX, width: 430, textAlign: 'center' }}>
-        <div style={{ width: 430, height: 500, borderRadius: 28, overflow: 'hidden', border: '3px solid rgba(255,255,255,0.28)', boxShadow: '0 20px 40px rgba(0,0,0,0.7)' }}>
-          {(duel.leftImageUrl || clip.imageDataUrl) ? <Img src={duel.leftImageUrl || clip.imageDataUrl} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
+      {/* Left Competitor Card */}
+      <div style={{ position: 'absolute', top: 245, left: leftX, width: 438, textAlign: 'center' }}>
+        <div
+          style={{
+            width: 438,
+            height: 525,
+            borderRadius: 30,
+            overflow: 'hidden',
+            border: '3px solid rgba(225,29,72,0.85)',
+            boxShadow: '0 24px 48px rgba(0,0,0,0.75), 0 0 28px rgba(225,29,72,0.32)',
+            backgroundColor: '#111827',
+          }}
+        >
+          {duel.leftImageUrl || clip.imageDataUrl ? (
+            <Img
+              src={duel.leftImageUrl || clip.imageDataUrl}
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                transform: `scale(${1.02 + elapsed * 0.01})`,
+              }}
+            />
+          ) : null}
         </div>
-        <div style={{ fontSize: 118, fontWeight: 900, marginTop: 18 }}>{cntL}{duel.suffix || ''}</div>
-        <div style={{ display: 'inline-block', backgroundColor: '#E11D48', padding: '8px 26px', borderRadius: 10, fontSize: 30, fontWeight: 900 }}>{duel.leftName}</div>
+        <div
+          style={{
+            fontSize: sizeFor(strL),
+            fontWeight: 900,
+            marginTop: 18,
+            whiteSpace: 'nowrap',
+            textShadow: '0 8px 24px rgba(0,0,0,0.8)',
+          }}
+        >
+          {strL}
+        </div>
+        <div
+          style={{
+            display: 'inline-block',
+            transform: 'rotate(-2deg)',
+            background: 'linear-gradient(135deg, #E11D48, #9F1239)',
+            padding: '10px 28px',
+            borderRadius: 12,
+            fontSize: 28,
+            fontWeight: 900,
+            letterSpacing: 1,
+            boxShadow: '0 10px 22px rgba(0,0,0,0.55)',
+          }}
+        >
+          {duel.leftName}
+        </div>
       </div>
 
+      {/* Right Competitor Card */}
       {showRight ? (
-        <div style={{ position: 'absolute', top: 270, left: 562, width: 430, textAlign: 'center', transform: `scale(${shiftP})` }}>
-          <div style={{ width: 430, height: 500, borderRadius: 28, overflow: 'hidden', border: '3px solid rgba(255,255,255,0.28)', backgroundColor: '#1E293B', boxShadow: '0 20px 40px rgba(0,0,0,0.7)' }}>
-            {duel.rightImageUrl ? <Img src={duel.rightImageUrl} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
+        <div
+          style={{
+            position: 'absolute',
+            top: 245,
+            left: 580,
+            width: 438,
+            textAlign: 'center',
+            transform: `scale(${shiftP})`,
+          }}
+        >
+          <div
+            style={{
+              width: 438,
+              height: 525,
+              borderRadius: 30,
+              overflow: 'hidden',
+              border: '3px solid rgba(92,200,255,0.82)',
+              backgroundColor: '#0F172A',
+              boxShadow: '0 24px 48px rgba(0,0,0,0.75), 0 0 28px rgba(92,200,255,0.28)',
+            }}
+          >
+            {duel.rightImageUrl ? (
+              <Img
+                src={duel.rightImageUrl}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  transform: `scale(${1.02 + Math.max(0, elapsed - triggerR) * 0.01})`,
+                }}
+              />
+            ) : null}
           </div>
-          <div style={{ fontSize: 118, fontWeight: 900, marginTop: 18 }}>{cntR}{duel.suffix || ''}</div>
-          <div style={{ display: 'inline-block', backgroundColor: '#1E293B', padding: '8px 26px', borderRadius: 10, fontSize: 30, fontWeight: 900 }}>{duel.rightName}</div>
+          <div
+            style={{
+              fontSize: sizeFor(strR),
+              fontWeight: 900,
+              marginTop: 18,
+              whiteSpace: 'nowrap',
+              textShadow: '0 8px 24px rgba(0,0,0,0.8)',
+            }}
+          >
+            {strR}
+          </div>
+          <div
+            style={{
+              display: 'inline-block',
+              transform: 'rotate(2deg)',
+              background: 'linear-gradient(135deg, #1E293B, #0F172A)',
+              border: '2px solid rgba(92,200,255,0.6)',
+              padding: '10px 28px',
+              borderRadius: 12,
+              fontSize: 28,
+              fontWeight: 900,
+              letterSpacing: 1,
+              boxShadow: '0 10px 22px rgba(0,0,0,0.55)',
+            }}
+          >
+            {duel.rightName}
+          </div>
         </div>
       ) : null}
 
+      {/* Center VS Medallion */}
       {showRight ? (
-        <div style={{ position: 'absolute', top: 1045, left: 88, right: 88, height: 22, borderRadius: 11, backgroundColor: '#1E293B', overflow: 'hidden', border: '2px solid rgba(255,255,255,0.2)' }}>
-          <div style={{ width: `${Math.round(ratio * 100 * shiftP)}%`, height: '100%', backgroundColor: '#E11D48' }} />
+        <div
+          style={{
+            position: 'absolute',
+            top: 465,
+            left: '50%',
+            transform: `translate(-50%, -50%) scale(${shiftP}) rotate(${(1 - shiftP) * -45}deg)`,
+            width: 96,
+            height: 96,
+            borderRadius: 48,
+            background: 'linear-gradient(135deg, #F2A93B, #E11D48)',
+            border: '4px solid #FFFFFF',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 36,
+            fontWeight: 900,
+            color: '#FFFFFF',
+            boxShadow: '0 12px 30px rgba(0,0,0,0.8), 0 0 24px rgba(242,169,59,0.55)',
+            zIndex: 10,
+          }}
+        >
+          VS
+        </div>
+      ) : null}
+
+      {/* Battle Ratio Bar */}
+      {showRight ? (
+        <div
+          style={{
+            position: 'absolute',
+            top: 1055,
+            left: 62,
+            right: 62,
+            height: 26,
+            borderRadius: 99,
+            backgroundColor: '#1E293B',
+            overflow: 'hidden',
+            border: '2px solid rgba(255,255,255,0.24)',
+            boxShadow: '0 10px 26px rgba(0,0,0,0.55)',
+            display: 'flex',
+          }}
+        >
+          <div
+            style={{
+              width: `${Math.round(ratio * 100 * shiftP)}%`,
+              height: '100%',
+              background: 'linear-gradient(90deg, #E11D48, #F2A93B)',
+            }}
+          />
+          <div
+            style={{
+              flex: 1,
+              height: '100%',
+              background: 'linear-gradient(90deg, #0EA5E9, #2563EB)',
+              opacity: 0.75,
+            }}
+          />
         </div>
       ) : null}
     </>
   );
 };
 
-const ShowcaseOverlay: React.FC<{ stats: MotionStat[]; clip: ClipPayload; frame: number; fps: number; elapsed: number; totalWords: number; speechWin: number }> = ({
-  stats, clip, fps, elapsed, totalWords, speechWin,
-}) => {
+const ShowcaseOverlay: React.FC<{
+  stats: MotionStat[];
+  clip: ClipPayload;
+  fps: number;
+  elapsed: number;
+  totalWords: number;
+  speechWin: number;
+  theme: ReturnType<typeof getTheme>;
+  sheenPos: number;
+}> = ({ stats, clip, fps, elapsed, totalWords, speechWin, theme, sheenPos }) => {
   const hasStats = stats.length > 0;
+  const imgSpring = spring({ frame: Math.round(elapsed * fps), fps, config: { damping: 14, stiffness: 120 } });
+  const compact = stats.length >= 3;
+
   return (
     <>
-      <div style={{
-        position: 'absolute',
-        top: hasStats ? 250 : 250,
-        left: hasStats ? 52 : 140,
-        width: hasStats ? 416 : 800,
-        height: hasStats ? 555 : 710,
-        borderRadius: 28,
-        overflow: 'hidden',
-        border: '3px solid rgba(255,255,255,0.25)',
-        boxShadow: '0 22px 44px rgba(0,0,0,0.72)',
-      }}>
-        {clip.imageDataUrl ? <Img src={clip.imageDataUrl} style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${1 + elapsed * 0.015})` }} /> : null}
+      {/* Main Hero Photo Card */}
+      <div
+        style={{
+          position: 'absolute',
+          top: hasStats ? 228 : 220,
+          left: hasStats ? 50 : 108,
+          width: hasStats ? 430 : 864,
+          height: hasStats ? 610 : 760,
+          borderRadius: 32,
+          overflow: 'hidden',
+          border: `3px solid ${hasStats ? theme.secondary : theme.primary}`,
+          boxShadow: `0 28px 60px rgba(0,0,0,0.78), 0 0 36px ${theme.glow}`,
+          transform: `scale(${0.94 + 0.06 * imgSpring})`,
+          backgroundColor: '#0F172A',
+        }}
+      >
+        {clip.imageDataUrl ? (
+          <Img
+            src={clip.imageDataUrl}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              transform: `scale(${1.02 + elapsed * 0.014})`,
+            }}
+          />
+        ) : null}
+        {/* Bottom Gradient & Entity Nameplate */}
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background:
+              'linear-gradient(180deg, rgba(0,0,0,0) 58%, rgba(5,8,14,0.88) 100%)',
+          }}
+        />
+        {/* Diagonal Glass Sheen Sweep */}
+        <div
+          style={{
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            width: 110,
+            left: `${sheenPos}%`,
+            transform: 'skewX(-22deg)',
+            background:
+              'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.20) 50%, rgba(255,255,255,0) 100%)',
+            pointerEvents: 'none',
+          }}
+        />
+        {clip.entityName ? (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 24,
+              left: 24,
+              right: 24,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <div
+              style={{
+                fontSize: hasStats ? 28 : 34,
+                fontWeight: 900,
+                letterSpacing: 1,
+                textTransform: 'uppercase',
+                textShadow: '0 4px 14px rgba(0,0,0,0.9)',
+              }}
+            >
+              {clip.entityName}
+            </div>
+          </div>
+        ) : null}
       </div>
 
+      {/* Standard Card Tilted Headline Ribbon (when no stats) */}
+      {!hasStats && clip.headline ? (
+        <div
+          style={{
+            position: 'absolute',
+            top: 938,
+            left: 72,
+            right: 72,
+            display: 'flex',
+            justifyContent: 'center',
+            transform: `rotate(-1.2deg) scale(${imgSpring})`,
+          }}
+        >
+          <div
+            style={{
+              background: `linear-gradient(135deg, ${theme.primary}, ${theme.primary}dd)`,
+              color: theme.textOnPrimary,
+              padding: '16px 32px',
+              borderRadius: 16,
+              fontSize: 32,
+              fontWeight: 900,
+              textAlign: 'center',
+              lineHeight: 1.22,
+              border: '2px solid rgba(255,255,255,0.26)',
+              boxShadow: `0 16px 36px rgba(0,0,0,0.7), 0 0 24px ${theme.glow}`,
+            }}
+          >
+            {clip.headline.toUpperCase()}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Right Column: Animated Glass Stat Tiles */}
       {hasStats ? (
-        <div style={{ position: 'absolute', top: 260, left: 492, width: 528, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {stats.map((st, idx) => {
-            const trig = idx === 0 ? 0.15 : Math.max(0.2, (st.wordIdx / totalWords) * speechWin - 0.5);
+        <div
+          style={{
+            position: 'absolute',
+            top: 236,
+            left: 506,
+            width: 524,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: compact ? 16 : 22,
+          }}
+        >
+          {stats.slice(0, 4).map((st, idx) => {
+            const trig = idx === 0 ? 0.12 : Math.max(0.18, (st.wordIdx / totalWords) * speechWin - 0.5);
             if (elapsed < trig) return null;
-            const s = spring({ frame: Math.round((elapsed - trig) * fps), fps, config: { damping: 13, stiffness: 150 } });
+            const localFrame = Math.round((elapsed - trig) * fps);
+            const s = spring({ frame: localFrame, fps, config: { damping: 12, stiffness: 155 } });
+            const slideX = interpolate(s, [0, 1], [68, 0]);
+
+            const isPct = (st.suffix || '').includes('%') && typeof st.num === 'number';
+            const cntP = Math.min(1, Math.max(0, (elapsed - trig) / 0.45));
+            const easeP = 1 - Math.pow(1 - cntP, 3);
+            const displayVal =
+              typeof st.num === 'number' && !isNaN(st.num)
+                ? `${st.prefix || ''}${formatCounter(st.num * easeP, st.valueText)}${st.suffix || ''}`
+                : `${st.prefix || ''}${st.valueText}${st.suffix || ''}`;
+
+            const ringR = 34;
+            const ringCirc = 2 * Math.PI * ringR;
+            const pctVal = isPct ? Math.min(100, Math.max(0, (st.num || 0) * easeP)) : 0;
+
             return (
-              <div key={idx} style={{
-                transform: `scale(${s})`,
-                backgroundColor: 'rgba(11,19,34,0.93)',
-                borderLeft: `10px solid ${st.accent}`,
-                borderRadius: 20,
-                padding: '18px 22px',
-                border: `2px solid ${st.accent}`,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 18,
-              }}>
-                <div style={{ fontSize: 44 }}>{st.icon}</div>
-                <div>
-                  <div style={{ fontSize: 40, fontWeight: 900 }}>{`${(st as any).prefix || ''}${st.valueText}${(st as any).suffix || ''}`}</div>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: st.accent }}>{st.label}</div>
+              <div
+                key={idx}
+                style={{
+                  transform: `translateX(${slideX}px) scale(${s})`,
+                  background: 'linear-gradient(135deg, rgba(14,23,42,0.92), rgba(7,12,24,0.88))',
+                  backdropFilter: 'blur(14px)',
+                  borderRadius: 22,
+                  padding: compact ? '16px 20px' : '22px 24px',
+                  border: `2px solid ${st.accent}`,
+                  borderLeft: `10px solid ${st.accent}`,
+                  boxShadow: `0 18px 34px rgba(0,0,0,0.6), 0 0 22px ${st.accent}33`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 16,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 18, minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: compact ? 58 : 68,
+                      height: compact ? 58 : 68,
+                      borderRadius: 18,
+                      backgroundColor: `${st.accent}22`,
+                      border: `1.5px solid ${st.accent}66`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: compact ? 32 : 38,
+                      flexShrink: 0,
+                    }}
+                  >
+                    {st.icon}
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: displayVal.length > 10 ? 28 : compact ? 34 : 42,
+                        fontWeight: 900,
+                        lineHeight: 1.1,
+                        letterSpacing: -0.5,
+                        color: '#FFFFFF',
+                      }}
+                    >
+                      {displayVal}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: compact ? 18 : 20,
+                        fontWeight: 800,
+                        color: st.accent,
+                        marginTop: 4,
+                        letterSpacing: 1.1,
+                        textTransform: 'uppercase',
+                      }}
+                    >
+                      {st.label}
+                    </div>
+                  </div>
                 </div>
+
+                {isPct ? (
+                  <svg width={84} height={84} style={{ flexShrink: 0 }}>
+                    <circle
+                      cx={42}
+                      cy={42}
+                      r={ringR}
+                      stroke="rgba(255,255,255,0.14)"
+                      strokeWidth={8}
+                      fill="none"
+                    />
+                    <circle
+                      cx={42}
+                      cy={42}
+                      r={ringR}
+                      stroke={st.accent}
+                      strokeWidth={8}
+                      fill="none"
+                      strokeLinecap="round"
+                      strokeDasharray={ringCirc}
+                      strokeDashoffset={ringCirc * (1 - pctVal / 100)}
+                      transform="rotate(-90 42 42)"
+                    />
+                  </svg>
+                ) : null}
               </div>
             );
           })}
@@ -237,38 +790,67 @@ const ShowcaseOverlay: React.FC<{ stats: MotionStat[]; clip: ClipPayload; frame:
   );
 };
 
-const ActuFootBanner: React.FC<{ elapsed: number; logo?: string }> = ({ elapsed, logo }) => {
-  if (elapsed < 1.2) return null;
+const ActuFootBanner: React.FC<{ elapsed: number; fps: number; logo?: string }> = ({
+  elapsed,
+  fps,
+  logo,
+}) => {
+  if (elapsed < 1.1) return null;
+  const enter = spring({ frame: Math.round((elapsed - 1.1) * fps), fps, config: { damping: 12, stiffness: 140 } });
   const sub = elapsed > 2.2;
+  const btnScale = elapsed > 2.1 && elapsed < 2.35 ? 0.92 : 1;
+
   return (
-    <div style={{
-      position: 'absolute',
-      top: 1215,
-      left: 110,
-      right: 110,
-      height: 146,
-      borderRadius: 73,
-      backgroundColor: 'rgba(11,15,24,0.95)',
-      border: '2px solid rgba(255,255,255,0.25)',
-      display: 'flex',
-      alignItems: 'center',
-      padding: '0 24px',
-      justifyContent: 'space-between',
-    }}>
+    <div
+      style={{
+        position: 'absolute',
+        top: 1185,
+        left: 74,
+        right: 74,
+        height: 150,
+        borderRadius: 75,
+        background: 'linear-gradient(135deg, rgba(15,23,42,0.96), rgba(9,13,22,0.96))',
+        border: '2px solid rgba(255,255,255,0.28)',
+        boxShadow: '0 22px 48px rgba(0,0,0,0.72), 0 0 32px rgba(255,0,0,0.24)',
+        display: 'flex',
+        alignItems: 'center',
+        padding: '0 24px',
+        justifyContent: 'space-between',
+        transform: `scale(${enter})`,
+      }}
+    >
       <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-        {logo ? <Img src={logo} style={{ width: 98, height: 98, borderRadius: 49, border: '4px solid #FF0000' }} /> : null}
+        {logo ? (
+          <Img
+            src={logo}
+            style={{
+              width: 102,
+              height: 102,
+              borderRadius: 51,
+              border: '4px solid #FF0000',
+              boxShadow: '0 0 22px rgba(255,0,0,0.5)',
+            }}
+          />
+        ) : null}
         <div>
-          <div style={{ fontSize: 32, fontWeight: 900 }}>ACTU FOOT</div>
-          <div style={{ fontSize: 20, fontWeight: 800, color: '#F2A93B' }}>YOUTUBE • LIEN EN BIO 🔗</div>
+          <div style={{ fontSize: 34, fontWeight: 900, letterSpacing: 1 }}>ACTU FOOT</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: '#F2A93B', letterSpacing: 0.8 }}>
+            YOUTUBE • LIEN EN BIO 🔗
+          </div>
         </div>
       </div>
-      <div style={{
-        backgroundColor: sub ? '#27272A' : '#FF0000',
-        padding: '16px 28px',
-        borderRadius: 36,
-        fontSize: 24,
-        fontWeight: 900,
-      }}>
+      <div
+        style={{
+          background: sub ? '#27272A' : 'linear-gradient(135deg, #FF0000, #CC0000)',
+          border: sub ? '2px solid rgba(255,255,255,0.2)' : '2px solid rgba(255,255,255,0.35)',
+          padding: '16px 30px',
+          borderRadius: 38,
+          fontSize: 24,
+          fontWeight: 900,
+          transform: `scale(${btnScale})`,
+          boxShadow: sub ? 'none' : '0 8px 24px rgba(255,0,0,0.45)',
+        }}
+      >
         {sub ? '✓ ABONNÉ 🔔' : "▶ S'ABONNER 🔔"}
       </div>
     </div>
@@ -278,7 +860,7 @@ const ActuFootBanner: React.FC<{ elapsed: number; logo?: string }> = ({ elapsed,
 export const SportCadreMotion: React.FC<MotionProps> = ({ clips, fps, actuFootLogoDataUrl }) => {
   let cursor = 0;
   return (
-    <AbsoluteFill style={{ backgroundColor: '#0B0F14' }}>
+    <AbsoluteFill style={{ backgroundColor: '#070B12' }}>
       {clips.map((c, idx) => {
         const durFrames = Math.max(15, Math.round(Math.max(0.5, c.duration || 4) * fps));
         const from = cursor;
