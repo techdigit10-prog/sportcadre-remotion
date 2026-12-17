@@ -20,6 +20,8 @@ export interface MotionStat {
   prefix?: string;
   suffix?: string;
   layout?: 'left' | 'right' | 'top';
+  wikiQuery?: string;
+  thumbDataUrl?: string;
 }
 
 export interface MotionDuel {
@@ -77,6 +79,89 @@ const formatCounter = (val: number, origStr: string) => {
   return out;
 };
 
+const StatThumb: React.FC<{ st: MotionStat; size: number }> = ({ st, size }) => {
+  if (st.thumbDataUrl) {
+    return (
+      <div
+        style={{
+          width: size,
+          height: size,
+          borderRadius: 16,
+          overflow: 'hidden',
+          backgroundColor: 'rgba(255,255,255,0.08)',
+          border: `2px solid ${st.accent}`,
+          boxShadow: `0 6px 16px rgba(0,0,0,0.45)`,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexShrink: 0,
+        }}
+      >
+        <Img
+          src={st.thumbDataUrl}
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: /stade|camp nou|bernabeu|montju/i.test(`${st.label} ${st.valueText}`) ? 'cover' : 'contain',
+          }}
+        />
+      </div>
+    );
+  }
+  return (
+    <div
+      style={{
+        width: size,
+        height: size,
+        borderRadius: 16,
+        backgroundColor: `${st.accent}22`,
+        border: `1.5px solid ${st.accent}66`,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        fontSize: Math.round(size * 0.56),
+        flexShrink: 0,
+      }}
+    >
+      {st.icon}
+    </div>
+  );
+};
+
+const TiltedRibbon: React.FC<{
+  text: string;
+  bg: string;
+  color: string;
+  tilt?: number;
+  fontSize?: number;
+  glow?: string;
+  maxWidth?: number;
+}> = ({ text, bg, color, tilt = -1.8, fontSize = 32, glow, maxWidth = 920 }) => (
+  <div
+    style={{
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 12,
+      maxWidth,
+      transform: `rotate(${tilt}deg)`,
+      background: `linear-gradient(135deg, ${bg}, ${bg}dd)`,
+      color,
+      padding: '12px 30px',
+      borderRadius: 14,
+      fontSize,
+      fontWeight: 900,
+      letterSpacing: 1.2,
+      lineHeight: 1.2,
+      textAlign: 'center',
+      border: '2px solid rgba(255,255,255,0.28)',
+      boxShadow: `0 14px 32px rgba(0,0,0,0.62)${glow ? `, 0 0 26px ${glow}` : ''}`,
+    }}
+  >
+    {text}
+  </div>
+);
+
 const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> = ({
   clip,
   actuFootLogoDataUrl,
@@ -95,14 +180,14 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
   const theme = getTheme(clip.category, clip.role);
 
   const sceneProgress = Math.min(1, frame / Math.max(1, durationInFrames - 1));
-  const enterSpring = spring({ frame, fps, config: { damping: 14, stiffness: 135 } });
-  const exitFade = interpolate(frame, [Math.max(0, durationInFrames - 8), durationInFrames], [1, 0], {
+  const enterSpring = spring({ frame, fps, config: { damping: 12, stiffness: 150 } });
+  const exitFade = interpolate(frame, [Math.max(0, durationInFrames - 7), durationInFrames], [1, 0], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
   const bgScale = interpolate(sceneProgress, [0, 1], [1.14, 1.24]);
-  const bgShiftX = interpolate(sceneProgress, [0, 1], [-12, 12]);
-  const sheenPos = interpolate(frame % (fps * 3.2), [0, fps * 1.1], [-140, 220], {
+  const bgShiftX = interpolate(sceneProgress, [0, 1], [-14, 14]);
+  const sheenPos = interpolate(frame % (fps * 3.0), [0, fps * 1.0], [-140, 220], {
     extrapolateRight: 'clamp',
   });
 
@@ -141,7 +226,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
         />
       ) : null}
 
-      {/* 2. Subtle Broadcast Grid & Ambient Glow Orbs */}
+      {/* 2. Subtle Broadcast Grid & Ambient Glow Orb */}
       <div
         style={{
           position: 'absolute',
@@ -149,7 +234,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
           backgroundImage:
             'linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)',
           backgroundSize: '64px 64px',
-          opacity: 0.55,
+          opacity: 0.5,
         }}
       />
       <div
@@ -170,7 +255,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
           position: 'absolute',
           inset: 0,
           background:
-            'linear-gradient(180deg, rgba(5,8,14,0.62) 0%, rgba(5,8,14,0.22) 40%, rgba(5,8,14,0.72) 78%, rgba(4,6,11,0.95) 100%)',
+            'linear-gradient(180deg, rgba(5,8,14,0.62) 0%, rgba(5,8,14,0.20) 42%, rgba(5,8,14,0.72) 78%, rgba(4,6,11,0.95) 100%)',
         }}
       />
 
@@ -197,40 +282,26 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
         />
       </div>
 
-      {/* 4. Top Broadcast Badge (Tilted Ribbon) */}
+      {/* 4. Top Broadcast Tilted Ribbon */}
       <div
         style={{
           position: 'absolute',
-          top: 98,
+          top: 96,
           left: '50%',
-          transform: `translateX(-50%) rotate(-2deg) scale(${enterSpring})`,
-          display: 'flex',
-          alignItems: 'center',
-          gap: 12,
-          background: `linear-gradient(135deg, ${theme.primary}, ${theme.primary}dd)`,
-          color: theme.textOnPrimary,
-          padding: '12px 34px',
-          borderRadius: 14,
-          fontSize: 33,
-          fontWeight: 900,
-          letterSpacing: 1.8,
-          border: '2px solid rgba(255,255,255,0.28)',
-          boxShadow: `0 14px 34px rgba(0,0,0,0.62), 0 0 28px ${theme.glow}`,
+          transform: `translateX(-50%) translateY(${(1 - enterSpring) * -40}px) scale(${enterSpring})`,
         }}
       >
-        <span
-          style={{
-            width: 12,
-            height: 12,
-            borderRadius: 99,
-            backgroundColor: theme.textOnPrimary,
-            opacity: 0.65 + 0.35 * Math.sin(elapsed * 8),
-          }}
+        <TiltedRibbon
+          text={`● ${labelText}`}
+          bg={theme.primary}
+          color={theme.textOnPrimary}
+          tilt={-2.1}
+          fontSize={32}
+          glow={theme.glow}
         />
-        {labelText}
       </div>
 
-      {/* 5. Main Stage: Duel Split vs Showcase / Standard Broadcast Card */}
+      {/* 5. Main Stage: Duel Split vs Showcase / Top 2x2 Grid */}
       {duel ? (
         <DuelOverlay
           duel={duel}
@@ -239,7 +310,6 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
           elapsed={elapsed}
           totalWords={totalWords}
           speechWin={speechWin}
-          theme={theme}
         />
       ) : (
         <ShowcaseOverlay
@@ -257,11 +327,11 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
       {/* 6. Animated CTA Banner (Actu Foot YouTube) */}
       {isCtaYt ? <ActuFootBanner elapsed={elapsed} fps={fps} logo={actuFootLogoDataUrl} /> : null}
 
-      {/* 7. Subtle Watermark / Brand Signature */}
+      {/* 7. Subtle Signature */}
       <div
         style={{
           position: 'absolute',
-          bottom: 130,
+          bottom: 126,
           left: '50%',
           transform: 'translateX(-50%)',
           fontSize: 22,
@@ -279,7 +349,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
         <div
           style={{
             position: 'absolute',
-            bottom: 205,
+            bottom: 200,
             left: 44,
             right: 44,
             display: 'flex',
@@ -291,7 +361,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
               maxWidth: 980,
               padding: '18px 28px',
               borderRadius: 24,
-              backgroundColor: 'rgba(6,10,18,0.68)',
+              backgroundColor: 'rgba(6,10,18,0.70)',
               border: '1px solid rgba(255,255,255,0.12)',
               backdropFilter: 'blur(10px)',
               display: 'flex',
@@ -314,7 +384,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
                     fontWeight: 900,
                     lineHeight: 1.2,
                     color: isCur ? '#F2A93B' : '#FFFFFF',
-                    transform: isCur ? 'scale(1.06)' : 'scale(1)',
+                    transform: isCur ? 'scale(1.07)' : 'scale(1)',
                     textShadow: isCur
                       ? '0 0 18px rgba(242,169,59,0.55), 0 4px 12px rgba(0,0,0,0.9)'
                       : '0 3px 12px rgba(0,0,0,0.92)',
@@ -338,152 +408,88 @@ const DuelOverlay: React.FC<{
   elapsed: number;
   totalWords: number;
   speechWin: number;
-  theme: ReturnType<typeof getTheme>;
 }> = ({ duel, clip, fps, elapsed, totalWords, speechWin }) => {
   const triggerR = Math.max(0.35, (duel.rightWordIdx / totalWords) * speechWin - 0.18);
   const showRight = elapsed >= triggerR;
   const shiftP = showRight
-    ? spring({ frame: Math.round((elapsed - triggerR) * fps), fps, config: { damping: 13, stiffness: 130 } })
+    ? spring({ frame: Math.round((elapsed - triggerR) * fps), fps, config: { damping: 12, stiffness: 135 } })
     : 0;
-  const leftX = interpolate(shiftP, [0, 1], [325, 62]);
+  const leftX = interpolate(shiftP, [0, 1], [321, 62]);
   const cntL = Math.round(duel.valA * Math.min(1, elapsed / 0.55));
   const cntR = showRight ? Math.round(duel.valB * Math.min(1, (elapsed - triggerR) / 0.45)) : 0;
   const ratio = duel.valA / Math.max(1, duel.valA + duel.valB);
   const strL = `${cntL}${duel.suffix || ''}`;
   const strR = `${cntR}${duel.suffix || ''}`;
-  const sizeFor = (s: string) => (s.length > 7 ? 70 : s.length > 5 ? 90 : 112);
+  const sizeFor = (s: string) => (s.length > 7 ? 68 : s.length > 5 ? 88 : 110);
 
   return (
     <>
-      {/* Left Competitor Card */}
       <div style={{ position: 'absolute', top: 245, left: leftX, width: 438, textAlign: 'center' }}>
         <div
           style={{
             width: 438,
-            height: 525,
+            height: 520,
             borderRadius: 30,
             overflow: 'hidden',
-            border: '3px solid rgba(225,29,72,0.85)',
-            boxShadow: '0 24px 48px rgba(0,0,0,0.75), 0 0 28px rgba(225,29,72,0.32)',
+            border: '3px solid rgba(225,29,72,0.88)',
+            boxShadow: '0 24px 48px rgba(0,0,0,0.75), 0 0 28px rgba(225,29,72,0.34)',
             backgroundColor: '#111827',
           }}
         >
           {duel.leftImageUrl || clip.imageDataUrl ? (
             <Img
               src={duel.leftImageUrl || clip.imageDataUrl}
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-                transform: `scale(${1.02 + elapsed * 0.01})`,
-              }}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${1.02 + elapsed * 0.01})` }}
             />
           ) : null}
         </div>
-        <div
-          style={{
-            fontSize: sizeFor(strL),
-            fontWeight: 900,
-            marginTop: 18,
-            whiteSpace: 'nowrap',
-            textShadow: '0 8px 24px rgba(0,0,0,0.8)',
-          }}
-        >
+        <div style={{ fontSize: sizeFor(strL), fontWeight: 900, marginTop: 18, whiteSpace: 'nowrap', textShadow: '0 8px 24px rgba(0,0,0,0.8)' }}>
           {strL}
         </div>
-        <div
-          style={{
-            display: 'inline-block',
-            transform: 'rotate(-2deg)',
-            background: 'linear-gradient(135deg, #E11D48, #9F1239)',
-            padding: '10px 28px',
-            borderRadius: 12,
-            fontSize: 28,
-            fontWeight: 900,
-            letterSpacing: 1,
-            boxShadow: '0 10px 22px rgba(0,0,0,0.55)',
-          }}
-        >
-          {duel.leftName}
+        <div style={{ marginTop: 6 }}>
+          <TiltedRibbon text={duel.leftName} bg="#E11D48" color="#FFFFFF" tilt={-2.2} fontSize={27} maxWidth={420} />
         </div>
       </div>
 
-      {/* Right Competitor Card */}
       {showRight ? (
-        <div
-          style={{
-            position: 'absolute',
-            top: 245,
-            left: 580,
-            width: 438,
-            textAlign: 'center',
-            transform: `scale(${shiftP})`,
-          }}
-        >
+        <div style={{ position: 'absolute', top: 245, left: 580, width: 438, textAlign: 'center', transform: `scale(${shiftP})` }}>
           <div
             style={{
               width: 438,
-              height: 525,
+              height: 520,
               borderRadius: 30,
               overflow: 'hidden',
-              border: '3px solid rgba(92,200,255,0.82)',
+              border: '3px solid rgba(92,200,255,0.85)',
               backgroundColor: '#0F172A',
-              boxShadow: '0 24px 48px rgba(0,0,0,0.75), 0 0 28px rgba(92,200,255,0.28)',
+              boxShadow: '0 24px 48px rgba(0,0,0,0.75), 0 0 28px rgba(92,200,255,0.30)',
             }}
           >
             {duel.rightImageUrl ? (
               <Img
                 src={duel.rightImageUrl}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover',
-                  transform: `scale(${1.02 + Math.max(0, elapsed - triggerR) * 0.01})`,
-                }}
+                style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${1.02 + Math.max(0, elapsed - triggerR) * 0.01})` }}
               />
             ) : null}
           </div>
-          <div
-            style={{
-              fontSize: sizeFor(strR),
-              fontWeight: 900,
-              marginTop: 18,
-              whiteSpace: 'nowrap',
-              textShadow: '0 8px 24px rgba(0,0,0,0.8)',
-            }}
-          >
+          <div style={{ fontSize: sizeFor(strR), fontWeight: 900, marginTop: 18, whiteSpace: 'nowrap', textShadow: '0 8px 24px rgba(0,0,0,0.8)' }}>
             {strR}
           </div>
-          <div
-            style={{
-              display: 'inline-block',
-              transform: 'rotate(2deg)',
-              background: 'linear-gradient(135deg, #1E293B, #0F172A)',
-              border: '2px solid rgba(92,200,255,0.6)',
-              padding: '10px 28px',
-              borderRadius: 12,
-              fontSize: 28,
-              fontWeight: 900,
-              letterSpacing: 1,
-              boxShadow: '0 10px 22px rgba(0,0,0,0.55)',
-            }}
-          >
-            {duel.rightName}
+          <div style={{ marginTop: 6 }}>
+            <TiltedRibbon text={duel.rightName} bg="#1E293B" color="#FFFFFF" tilt={2.2} fontSize={27} maxWidth={420} />
           </div>
         </div>
       ) : null}
 
-      {/* Center VS Medallion */}
       {showRight ? (
         <div
           style={{
             position: 'absolute',
             top: 465,
             left: '50%',
-            transform: `translate(-50%, -50%) scale(${shiftP}) rotate(${(1 - shiftP) * -45}deg)`,
-            width: 96,
-            height: 96,
-            borderRadius: 48,
+            transform: `translate(-50%, -50%) scale(${shiftP}) rotate(${(1 - shiftP) * -60}deg)`,
+            width: 98,
+            height: 98,
+            borderRadius: 49,
             background: 'linear-gradient(135deg, #F2A93B, #E11D48)',
             border: '4px solid #FFFFFF',
             display: 'flex',
@@ -500,12 +506,11 @@ const DuelOverlay: React.FC<{
         </div>
       ) : null}
 
-      {/* Battle Ratio Bar */}
       {showRight ? (
         <div
           style={{
             position: 'absolute',
-            top: 1055,
+            top: 1060,
             left: 62,
             right: 62,
             height: 26,
@@ -517,21 +522,8 @@ const DuelOverlay: React.FC<{
             display: 'flex',
           }}
         >
-          <div
-            style={{
-              width: `${Math.round(ratio * 100 * shiftP)}%`,
-              height: '100%',
-              background: 'linear-gradient(90deg, #E11D48, #F2A93B)',
-            }}
-          />
-          <div
-            style={{
-              flex: 1,
-              height: '100%',
-              background: 'linear-gradient(90deg, #0EA5E9, #2563EB)',
-              opacity: 0.75,
-            }}
-          />
+          <div style={{ width: `${Math.round(ratio * 100 * shiftP)}%`, height: '100%', background: 'linear-gradient(90deg, #E11D48, #F2A93B)' }} />
+          <div style={{ flex: 1, height: '100%', background: 'linear-gradient(90deg, #0EA5E9, #2563EB)', opacity: 0.78 }} />
         </div>
       ) : null}
     </>
@@ -549,48 +541,149 @@ const ShowcaseOverlay: React.FC<{
   sheenPos: number;
 }> = ({ stats, clip, fps, elapsed, totalWords, speechWin, theme, sheenPos }) => {
   const hasStats = stats.length > 0;
-  const imgSpring = spring({ frame: Math.round(elapsed * fps), fps, config: { damping: 14, stiffness: 120 } });
+  const imgSpring = spring({ frame: Math.round(elapsed * fps), fps, config: { damping: 13, stiffness: 135 } });
+  const hasWidePlace = stats.some((s) => /stade|camp nou|bernabeu|montju/i.test(`${s.label} ${s.valueText}`));
+  const useTopGrid = hasStats && stats.length >= 2 && hasWidePlace;
   const compact = stats.length >= 3;
 
+  // --- LAYOUT A: Top Hero + 2x2 Tile Grid (Mobile Camp Nou Style!) ---
+  if (useTopGrid) {
+    return (
+      <>
+        <div
+          style={{
+            position: 'absolute',
+            top: 204,
+            left: '50%',
+            width: 560,
+            height: 318,
+            borderRadius: 28,
+            overflow: 'hidden',
+            border: `3px solid ${theme.primary}`,
+            boxShadow: `0 24px 48px rgba(0,0,0,0.75), 0 0 30px ${theme.glow}`,
+            transform: `translateX(-50%) scale(${0.92 + 0.08 * imgSpring})`,
+            backgroundColor: '#0F172A',
+          }}
+        >
+          {clip.imageDataUrl ? (
+            <Img
+              src={clip.imageDataUrl}
+              style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${1.02 + elapsed * 0.015})` }}
+            />
+          ) : null}
+          <div
+            style={{
+              position: 'absolute',
+              top: 0,
+              bottom: 0,
+              width: 110,
+              left: `${sheenPos}%`,
+              transform: 'skewX(-22deg)',
+              background: 'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.22) 50%, rgba(255,255,255,0) 100%)',
+            }}
+          />
+        </div>
+
+        {clip.entityName ? (
+          <div
+            style={{
+              position: 'absolute',
+              top: 538,
+              left: 0,
+              right: 0,
+              textAlign: 'center',
+              fontSize: 28,
+              fontWeight: 900,
+              letterSpacing: 1.4,
+              color: 'rgba(255,255,255,0.88)',
+              textTransform: 'uppercase',
+            }}
+          >
+            {clip.entityName}
+          </div>
+        ) : null}
+
+        <div
+          style={{
+            position: 'absolute',
+            top: 594,
+            left: 58,
+            right: 58,
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: 20,
+          }}
+        >
+          {stats.slice(0, 4).map((st, idx) => {
+            const trig = idx === 0 ? 0.12 : Math.max(0.18, (st.wordIdx / totalWords) * speechWin - 0.5);
+            if (elapsed < trig) return <div key={idx} />;
+            const s = spring({ frame: Math.round((elapsed - trig) * fps), fps, config: { damping: 11, stiffness: 155 } });
+            const cntP = Math.min(1, Math.max(0, (elapsed - trig) / 0.45));
+            const easeP = 1 - Math.pow(1 - cntP, 3);
+            const displayVal =
+              typeof st.num === 'number' && !isNaN(st.num)
+                ? `${st.prefix || ''}${formatCounter(st.num * easeP, st.valueText)}${st.suffix || ''}`
+                : `${st.prefix || ''}${st.valueText}${st.suffix || ''}`;
+            const dir = idx % 2 === 0 ? -48 : 48;
+
+            return (
+              <div
+                key={idx}
+                style={{
+                  transform: `translateX(${(1 - s) * dir}px) scale(${0.9 + 0.1 * s})`,
+                  background: 'linear-gradient(135deg, rgba(14,23,42,0.94), rgba(7,12,24,0.90))',
+                  borderRadius: 22,
+                  padding: '18px 20px',
+                  border: `2px solid ${st.accent}`,
+                  borderLeft: `9px solid ${st.accent}`,
+                  boxShadow: `0 16px 30px rgba(0,0,0,0.6), 0 0 20px ${st.accent}33`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 16,
+                }}
+              >
+                <StatThumb st={st} size={62} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: displayVal.length > 9 ? 26 : 34, fontWeight: 900, lineHeight: 1.12 }}>
+                    {displayVal}
+                  </div>
+                  <div style={{ fontSize: 17, fontWeight: 800, color: st.accent, marginTop: 4, letterSpacing: 1, textTransform: 'uppercase' }}>
+                    {st.label}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </>
+    );
+  }
+
+  // --- LAYOUT B: Left/Right Split Showcase OR Centered Hero + Tilted Headline Ribbon ---
   return (
     <>
-      {/* Main Hero Photo Card */}
       <div
         style={{
           position: 'absolute',
-          top: hasStats ? 228 : 220,
+          top: hasStats ? 226 : 210,
           left: hasStats ? 50 : 108,
           width: hasStats ? 430 : 864,
-          height: hasStats ? 610 : 760,
+          height: hasStats ? 610 : 750,
           borderRadius: 32,
           overflow: 'hidden',
           border: `3px solid ${hasStats ? theme.secondary : theme.primary}`,
           boxShadow: `0 28px 60px rgba(0,0,0,0.78), 0 0 36px ${theme.glow}`,
-          transform: `scale(${0.94 + 0.06 * imgSpring})`,
+          transform: `translateX(${hasStats ? (1 - imgSpring) * -55 : 0}px) scale(${0.93 + 0.07 * imgSpring})`,
           backgroundColor: '#0F172A',
         }}
       >
         {clip.imageDataUrl ? (
           <Img
             src={clip.imageDataUrl}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              transform: `scale(${1.02 + elapsed * 0.014})`,
-            }}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${1.02 + elapsed * 0.014})` }}
           />
         ) : null}
-        {/* Bottom Gradient & Entity Nameplate */}
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'linear-gradient(180deg, rgba(0,0,0,0) 58%, rgba(5,8,14,0.88) 100%)',
-          }}
-        />
-        {/* Diagonal Glass Sheen Sweep */}
+        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 60%, rgba(5,8,14,0.88) 100%)' }} />
         <div
           style={{
             position: 'absolute',
@@ -599,9 +692,7 @@ const ShowcaseOverlay: React.FC<{
             width: 110,
             left: `${sheenPos}%`,
             transform: 'skewX(-22deg)',
-            background:
-              'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.20) 50%, rgba(255,255,255,0) 100%)',
-            pointerEvents: 'none',
+            background: 'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.22) 50%, rgba(255,255,255,0) 100%)',
           }}
         />
         {clip.entityName ? (
@@ -611,64 +702,49 @@ const ShowcaseOverlay: React.FC<{
               bottom: 24,
               left: 24,
               right: 24,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
+              fontSize: hasStats ? 28 : 34,
+              fontWeight: 900,
+              letterSpacing: 1.2,
+              textTransform: 'uppercase',
+              textShadow: '0 4px 14px rgba(0,0,0,0.9)',
             }}
           >
-            <div
-              style={{
-                fontSize: hasStats ? 28 : 34,
-                fontWeight: 900,
-                letterSpacing: 1,
-                textTransform: 'uppercase',
-                textShadow: '0 4px 14px rgba(0,0,0,0.9)',
-              }}
-            >
-              {clip.entityName}
-            </div>
+            {clip.entityName}
           </div>
         ) : null}
       </div>
 
-      {/* Standard Card Tilted Headline Ribbon (when no stats) */}
+      {/* Mobile-style Tilted Headline Ribbon on standard cards */}
       {!hasStats && clip.headline ? (
         <div
           style={{
             position: 'absolute',
-            top: 938,
-            left: 72,
-            right: 72,
+            top: 934,
+            left: 58,
+            right: 58,
             display: 'flex',
             justifyContent: 'center',
-            transform: `rotate(-1.2deg) scale(${imgSpring})`,
+            transform: `translateY(${(1 - imgSpring) * 40}px) scale(${imgSpring})`,
           }}
         >
-          <div
-            style={{
-              background: `linear-gradient(135deg, ${theme.primary}, ${theme.primary}dd)`,
-              color: theme.textOnPrimary,
-              padding: '16px 32px',
-              borderRadius: 16,
-              fontSize: 32,
-              fontWeight: 900,
-              textAlign: 'center',
-              lineHeight: 1.22,
-              border: '2px solid rgba(255,255,255,0.26)',
-              boxShadow: `0 16px 36px rgba(0,0,0,0.7), 0 0 24px ${theme.glow}`,
-            }}
-          >
-            {clip.headline.toUpperCase()}
-          </div>
+          <TiltedRibbon
+            text={clip.headline.toUpperCase()}
+            bg={theme.primary}
+            color={theme.textOnPrimary}
+            tilt={-1.6}
+            fontSize={31}
+            glow={theme.glow}
+            maxWidth={940}
+          />
         </div>
       ) : null}
 
-      {/* Right Column: Animated Glass Stat Tiles */}
+      {/* Right Column: Staggered Glass Stat Cards with Real Thumbs/Crests */}
       {hasStats ? (
         <div
           style={{
             position: 'absolute',
-            top: 236,
+            top: 234,
             left: 506,
             width: 524,
             display: 'flex',
@@ -680,9 +756,8 @@ const ShowcaseOverlay: React.FC<{
             const trig = idx === 0 ? 0.12 : Math.max(0.18, (st.wordIdx / totalWords) * speechWin - 0.5);
             if (elapsed < trig) return null;
             const localFrame = Math.round((elapsed - trig) * fps);
-            const s = spring({ frame: localFrame, fps, config: { damping: 12, stiffness: 155 } });
-            const slideX = interpolate(s, [0, 1], [68, 0]);
-
+            const s = spring({ frame: localFrame, fps, config: { damping: 11, stiffness: 160 } });
+            const slideX = interpolate(s, [0, 1], [82, 0]);
             const isPct = (st.suffix || '').includes('%') && typeof st.num === 'number';
             const cntP = Math.min(1, Math.max(0, (elapsed - trig) / 0.45));
             const easeP = 1 - Math.pow(1 - cntP, 3);
@@ -690,8 +765,7 @@ const ShowcaseOverlay: React.FC<{
               typeof st.num === 'number' && !isNaN(st.num)
                 ? `${st.prefix || ''}${formatCounter(st.num * easeP, st.valueText)}${st.suffix || ''}`
                 : `${st.prefix || ''}${st.valueText}${st.suffix || ''}`;
-
-            const ringR = 34;
+            const ringR = 32;
             const ringCirc = 2 * Math.PI * ringR;
             const pctVal = isPct ? Math.min(100, Math.max(0, (st.num || 0) * easeP)) : 0;
 
@@ -699,14 +773,14 @@ const ShowcaseOverlay: React.FC<{
               <div
                 key={idx}
                 style={{
-                  transform: `translateX(${slideX}px) scale(${s})`,
-                  background: 'linear-gradient(135deg, rgba(14,23,42,0.92), rgba(7,12,24,0.88))',
+                  transform: `translateX(${slideX}px) scale(${0.92 + 0.08 * s})`,
+                  background: 'linear-gradient(135deg, rgba(14,23,42,0.93), rgba(7,12,24,0.89))',
                   backdropFilter: 'blur(14px)',
                   borderRadius: 22,
                   padding: compact ? '16px 20px' : '22px 24px',
                   border: `2px solid ${st.accent}`,
                   borderLeft: `10px solid ${st.accent}`,
-                  boxShadow: `0 18px 34px rgba(0,0,0,0.6), 0 0 22px ${st.accent}33`,
+                  boxShadow: `0 18px 34px rgba(0,0,0,0.62), 0 0 22px ${st.accent}33`,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
@@ -714,22 +788,7 @@ const ShowcaseOverlay: React.FC<{
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 18, minWidth: 0 }}>
-                  <div
-                    style={{
-                      width: compact ? 58 : 68,
-                      height: compact ? 58 : 68,
-                      borderRadius: 18,
-                      backgroundColor: `${st.accent}22`,
-                      border: `1.5px solid ${st.accent}66`,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: compact ? 32 : 38,
-                      flexShrink: 0,
-                    }}
-                  >
-                    {st.icon}
-                  </div>
+                  <StatThumb st={st} size={compact ? 62 : 70} />
                   <div style={{ minWidth: 0 }}>
                     <div
                       style={{
@@ -737,7 +796,6 @@ const ShowcaseOverlay: React.FC<{
                         fontWeight: 900,
                         lineHeight: 1.1,
                         letterSpacing: -0.5,
-                        color: '#FFFFFF',
                       }}
                     >
                       {displayVal}
@@ -758,18 +816,11 @@ const ShowcaseOverlay: React.FC<{
                 </div>
 
                 {isPct ? (
-                  <svg width={84} height={84} style={{ flexShrink: 0 }}>
+                  <svg width={80} height={80} style={{ flexShrink: 0 }}>
+                    <circle cx={40} cy={40} r={ringR} stroke="rgba(255,255,255,0.14)" strokeWidth={8} fill="none" />
                     <circle
-                      cx={42}
-                      cy={42}
-                      r={ringR}
-                      stroke="rgba(255,255,255,0.14)"
-                      strokeWidth={8}
-                      fill="none"
-                    />
-                    <circle
-                      cx={42}
-                      cy={42}
+                      cx={40}
+                      cy={40}
                       r={ringR}
                       stroke={st.accent}
                       strokeWidth={8}
@@ -777,7 +828,7 @@ const ShowcaseOverlay: React.FC<{
                       strokeLinecap="round"
                       strokeDasharray={ringCirc}
                       strokeDashoffset={ringCirc * (1 - pctVal / 100)}
-                      transform="rotate(-90 42 42)"
+                      transform="rotate(-90 40 40)"
                     />
                   </svg>
                 ) : null}
@@ -796,9 +847,9 @@ const ActuFootBanner: React.FC<{ elapsed: number; fps: number; logo?: string }> 
   logo,
 }) => {
   if (elapsed < 1.1) return null;
-  const enter = spring({ frame: Math.round((elapsed - 1.1) * fps), fps, config: { damping: 12, stiffness: 140 } });
+  const enter = spring({ frame: Math.round((elapsed - 1.1) * fps), fps, config: { damping: 12, stiffness: 145 } });
   const sub = elapsed > 2.2;
-  const btnScale = elapsed > 2.1 && elapsed < 2.35 ? 0.92 : 1;
+  const btnScale = elapsed > 2.1 && elapsed < 2.35 ? 0.91 : 1;
 
   return (
     <div
