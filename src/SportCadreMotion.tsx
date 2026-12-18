@@ -40,6 +40,18 @@ export interface MotionDuel {
   rightImageUrl?: string;
 }
 
+export interface ClipDirection {
+  stylePreset?: 'breaking_news' | 'mercato_radar' | 'clash_duel' | 'stat_lab' | 'tactical_clean';
+  entrance?: 'slam' | 'slide_skew' | 'zoom_punch' | 'flip_card' | 'curtain';
+  cameraMove?: 'ken_burns_in' | 'ken_burns_out' | 'pan_left' | 'pan_right' | 'pulse_zoom';
+  transition?: 'whip_left' | 'flash_cut' | 'wipe_angle' | 'fade_zoom';
+  layoutHint?: 'auto' | 'top_2x2' | 'split_left' | 'split_right';
+  primaryColor?: string;
+  secondaryColor?: string;
+  accentWords?: string[];
+  tiltDeg?: number;
+}
+
 export interface ClipPayload {
   id: number;
   duration: number;
@@ -52,6 +64,7 @@ export interface ClipPayload {
   voiceoverDataUrl?: string;
   stats?: MotionStat[];
   duels?: MotionDuel[];
+  direction?: ClipDirection;
 }
 
 export interface MotionProps {
@@ -60,13 +73,69 @@ export interface MotionProps {
   actuFootLogoDataUrl?: string;
 }
 
-const getTheme = (category?: string, role?: string) => {
+const isValidHex = (h?: string) => Boolean(h && /^#[0-9a-fA-F]{6}$/.test(h));
+const hexToGlow = (hex: string, alpha = 0.40) => {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r},${g},${b},${alpha})`;
+};
+const isLightHex = (hex: string) => {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return (r * 0.299 + g * 0.587 + b * 0.114) > 165;
+};
+
+const getTheme = (category?: string, role?: string, dir?: ClipDirection) => {
   const c = (category || '').toLowerCase();
-  if (role === 'cta') return { primary: '#FF2D55', secondary: '#F2A93B', glow: 'rgba(255,45,85,0.42)', textOnPrimary: '#FFFFFF' };
-  if (c.includes('transfert') || c.includes('mercato')) return { primary: '#10B981', secondary: '#C9FF3D', glow: 'rgba(16,185,129,0.38)', textOnPrimary: '#061510' };
-  if (c.includes('hook') || c.includes('duel') || c.includes('clash')) return { primary: '#E11D48', secondary: '#F2A93B', glow: 'rgba(225,29,72,0.42)', textOnPrimary: '#FFFFFF' };
-  if (c.includes('autre') || c.includes('info')) return { primary: '#F2A93B', secondary: '#5CC8FF', glow: 'rgba(242,169,59,0.36)', textOnPrimary: '#0B0F14' };
-  return { primary: '#B51740', secondary: '#5CC8FF', glow: 'rgba(181,23,64,0.40)', textOnPrimary: '#FFFFFF' };
+  let base = { primary: '#B51740', secondary: '#5CC8FF', glow: 'rgba(181,23,64,0.40)', textOnPrimary: '#FFFFFF' };
+  if (role === 'cta') base = { primary: '#FF2D55', secondary: '#F2A93B', glow: 'rgba(255,45,85,0.42)', textOnPrimary: '#FFFFFF' };
+  else if (c.includes('transfert') || c.includes('mercato')) base = { primary: '#10B981', secondary: '#C9FF3D', glow: 'rgba(16,185,129,0.38)', textOnPrimary: '#061510' };
+  else if (c.includes('hook') || c.includes('duel') || c.includes('clash')) base = { primary: '#E11D48', secondary: '#F2A93B', glow: 'rgba(225,29,72,0.42)', textOnPrimary: '#FFFFFF' };
+  else if (c.includes('autre') || c.includes('info')) base = { primary: '#F2A93B', secondary: '#5CC8FF', glow: 'rgba(242,169,59,0.36)', textOnPrimary: '#0B0F14' };
+
+  if (dir && isValidHex(dir.primaryColor)) {
+    base.primary = dir.primaryColor!;
+    base.glow = hexToGlow(dir.primaryColor!, 0.42);
+    base.textOnPrimary = isLightHex(dir.primaryColor!) ? '#071018' : '#FFFFFF';
+  }
+  if (dir && isValidHex(dir.secondaryColor)) {
+    base.secondary = dir.secondaryColor!;
+  }
+  return base;
+};
+
+const getEntranceTransform = (entrance: ClipDirection['entrance'], s: number) => {
+  switch (entrance) {
+    case 'slam':
+      return `translateY(${interpolate(s, [0, 1], [-110, 0])}px) scale(${interpolate(s, [0, 0.75, 1], [1.10, 0.96, 1])})`;
+    case 'slide_skew':
+      return `translateX(${interpolate(s, [0, 1], [120, 0])}px) skewX(${interpolate(s, [0, 1], [-9, 0])}deg)`;
+    case 'zoom_punch':
+      return `scale(${interpolate(s, [0, 1], [1.22, 1])})`;
+    case 'flip_card':
+      return `perspective(1200px) rotateY(${interpolate(s, [0, 1], [34, 0])}deg) scale(${0.92 + 0.08 * s})`;
+    case 'curtain':
+    default:
+      return `translateY(${interpolate(s, [0, 1], [36, 0])}px) scale(${0.94 + 0.06 * s})`;
+  }
+};
+
+const getCameraTransform = (move: ClipDirection['cameraMove'], progress: number) => {
+  switch (move) {
+    case 'ken_burns_out':
+      return `scale(${interpolate(progress, [0, 1], [1.16, 1.02])})`;
+    case 'pan_left':
+      return `scale(1.12) translateX(${interpolate(progress, [0, 1], [20, -20])}px)`;
+    case 'pan_right':
+      return `scale(1.12) translateX(${interpolate(progress, [0, 1], [-20, 20])}px)`;
+    case 'pulse_zoom':
+      return `scale(${1.04 + Math.sin(progress * Math.PI * 2) * 0.035 + progress * 0.04})`;
+    case 'ken_burns_in':
+    default:
+      return `scale(${interpolate(progress, [0, 1], [1.02, 1.12])})`;
+  }
 };
 
 const formatCounter = (val: number, origStr: string) => {
@@ -177,7 +246,9 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
   const duels = clip.duels || [];
   const stats = clip.stats || [];
   const duel = duels[0];
-  const theme = getTheme(clip.category, clip.role);
+  const dir: ClipDirection = clip.direction || {};
+  const accentSet = new Set((dir.accentWords || []).map((x) => String(x || '').toLowerCase().replace(/[^a-zà-ÿ0-9]/gi, '')).filter(Boolean));
+  const theme = getTheme(clip.category, clip.role, dir);
 
   const sceneProgress = Math.min(1, frame / Math.max(1, durationInFrames - 1));
   const enterSpring = spring({ frame, fps, config: { damping: 12, stiffness: 150 } });
@@ -185,6 +256,22 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
+  const flashOpacity =
+    dir.transition === 'flash_cut'
+      ? interpolate(frame, [0, 6], [0.55, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+      : 0;
+  const whipX =
+    dir.transition === 'whip_left'
+      ? interpolate(frame, [0, 8], [75, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+      : 0;
+  const sceneZoom =
+    dir.transition === 'fade_zoom'
+      ? interpolate(frame, [0, 10], [1.05, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+      : 1;
+  const wipeClip =
+    dir.transition === 'wipe_angle' && frame < 10
+      ? `polygon(0 0, ${interpolate(frame, [0, 10], [18, 120])}% 0, ${interpolate(frame, [0, 10], [0, 100])}% 100%, 0 100%)`
+      : undefined;
   const bgScale = interpolate(sceneProgress, [0, 1], [1.14, 1.24]);
   const bgShiftX = interpolate(sceneProgress, [0, 1], [-14, 14]);
   const sheenPos = interpolate(frame % (fps * 3.0), [0, fps * 1.0], [-140, 220], {
@@ -206,6 +293,8 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
         color: '#FFFFFF',
         overflow: 'hidden',
         opacity: exitFade,
+        transform: `translateX(${whipX}px) scale(${sceneZoom})`,
+        clipPath: wipeClip,
       }}
     >
       {clip.voiceoverDataUrl ? <Audio src={clip.voiceoverDataUrl} /> : null}
@@ -232,9 +321,15 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
           position: 'absolute',
           inset: 0,
           backgroundImage:
-            'linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)',
-          backgroundSize: '64px 64px',
-          opacity: 0.5,
+            dir.stylePreset === 'breaking_news'
+              ? 'repeating-linear-gradient(-45deg, rgba(255,255,255,0.035) 0px, rgba(255,255,255,0.035) 14px, transparent 14px, transparent 36px)'
+              : dir.stylePreset === 'mercato_radar'
+                ? 'radial-gradient(circle at 50% 42%, rgba(255,255,255,0.05) 0, rgba(255,255,255,0.05) 1px, transparent 1px, transparent 90px)'
+                : dir.stylePreset === 'clash_duel'
+                  ? `linear-gradient(125deg, ${theme.glow} 0%, transparent 45%, rgba(56,189,248,0.18) 100%)`
+                  : 'linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px)',
+          backgroundSize: dir.stylePreset === 'stat_lab' ? '44px 44px' : '64px 64px',
+          opacity: dir.stylePreset === 'clash_duel' ? 0.85 : 0.55,
         }}
       />
       <div
@@ -258,6 +353,19 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
             'linear-gradient(180deg, rgba(5,8,14,0.62) 0%, rgba(5,8,14,0.20) 42%, rgba(5,8,14,0.72) 78%, rgba(4,6,11,0.95) 100%)',
         }}
       />
+
+      {flashOpacity > 0.01 ? (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundColor: '#FFFFFF',
+            opacity: flashOpacity,
+            pointerEvents: 'none',
+            zIndex: 99,
+          }}
+        />
+      ) : null}
 
       {/* 3. Top Progress Track */}
       <div
@@ -295,7 +403,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
           text={`● ${labelText}`}
           bg={theme.primary}
           color={theme.textOnPrimary}
-          tilt={-2.1}
+          tilt={typeof dir.tiltDeg === 'number' ? dir.tiltDeg : -2.1}
           fontSize={32}
           glow={theme.glow}
         />
@@ -383,7 +491,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
                     fontSize: isCur ? 50 : 45,
                     fontWeight: 900,
                     lineHeight: 1.2,
-                    color: isCur ? '#F2A93B' : '#FFFFFF',
+                    color: isCur ? '#F2A93B' : (accentSet.has(w.toLowerCase().replace(/[^a-zà-ÿ0-9]/gi, '')) ? theme.secondary : '#FFFFFF'),
                     transform: isCur ? 'scale(1.07)' : 'scale(1)',
                     textShadow: isCur
                       ? '0 0 18px rgba(242,169,59,0.55), 0 4px 12px rgba(0,0,0,0.9)'
@@ -542,8 +650,9 @@ const ShowcaseOverlay: React.FC<{
 }> = ({ stats, clip, fps, elapsed, totalWords, speechWin, theme, sheenPos }) => {
   const hasStats = stats.length > 0;
   const imgSpring = spring({ frame: Math.round(elapsed * fps), fps, config: { damping: 13, stiffness: 135 } });
+  const dir: ClipDirection = clip.direction || {};
   const hasWidePlace = stats.some((s) => /stade|camp nou|bernabeu|montju/i.test(`${s.label} ${s.valueText}`));
-  const useTopGrid = hasStats && stats.length >= 2 && hasWidePlace;
+  const useTopGrid = hasStats && stats.length >= 2 && (hasWidePlace || dir.layoutHint === 'top_2x2');
   const compact = stats.length >= 3;
 
   // --- LAYOUT A: Top Hero + 2x2 Tile Grid (Mobile Camp Nou Style!) ---
@@ -666,21 +775,28 @@ const ShowcaseOverlay: React.FC<{
         style={{
           position: 'absolute',
           top: hasStats ? 226 : 210,
-          left: hasStats ? 50 : 108,
+          left: hasStats ? (dir.layoutHint === 'split_right' ? 600 : 50) : 108,
           width: hasStats ? 430 : 864,
           height: hasStats ? 610 : 750,
           borderRadius: 32,
           overflow: 'hidden',
           border: `3px solid ${hasStats ? theme.secondary : theme.primary}`,
           boxShadow: `0 28px 60px rgba(0,0,0,0.78), 0 0 36px ${theme.glow}`,
-          transform: `translateX(${hasStats ? (1 - imgSpring) * -55 : 0}px) scale(${0.93 + 0.07 * imgSpring})`,
+          transform: dir.entrance
+            ? getEntranceTransform(dir.entrance, imgSpring)
+            : `translateX(${hasStats ? (1 - imgSpring) * (dir.layoutHint === 'split_right' ? 55 : -55) : 0}px) scale(${0.93 + 0.07 * imgSpring})`,
           backgroundColor: '#0F172A',
         }}
       >
         {clip.imageDataUrl ? (
           <Img
             src={clip.imageDataUrl}
-            style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${1.02 + elapsed * 0.014})` }}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              transform: getCameraTransform(dir.cameraMove, Math.min(1, elapsed / Math.max(0.5, clip.duration))),
+            }}
           />
         ) : null}
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 60%, rgba(5,8,14,0.88) 100%)' }} />
@@ -731,7 +847,7 @@ const ShowcaseOverlay: React.FC<{
             text={clip.headline.toUpperCase()}
             bg={theme.primary}
             color={theme.textOnPrimary}
-            tilt={-1.6}
+            tilt={typeof dir.tiltDeg === 'number' ? dir.tiltDeg : -1.6}
             fontSize={31}
             glow={theme.glow}
             maxWidth={940}
@@ -745,7 +861,7 @@ const ShowcaseOverlay: React.FC<{
           style={{
             position: 'absolute',
             top: 234,
-            left: 506,
+            left: dir.layoutHint === 'split_right' ? 50 : 506,
             width: 524,
             display: 'flex',
             flexDirection: 'column',
