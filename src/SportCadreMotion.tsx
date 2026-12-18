@@ -41,15 +41,21 @@ export interface MotionDuel {
 }
 
 export interface ClipDirection {
-  stylePreset?: 'breaking_news' | 'mercato_radar' | 'clash_duel' | 'stat_lab' | 'tactical_clean';
+  stylePreset?: 'breaking_news' | 'mercato_radar' | 'clash_duel' | 'stat_lab' | 'tactical_clean' | 'blueprint_tactical';
   entrance?: 'slam' | 'slide_skew' | 'zoom_punch' | 'flip_card' | 'curtain';
   cameraMove?: 'ken_burns_in' | 'ken_burns_out' | 'pan_left' | 'pan_right' | 'pulse_zoom';
-  transition?: 'whip_left' | 'flash_cut' | 'wipe_angle' | 'fade_zoom';
+  transition?: 'whip_left' | 'flash_cut' | 'wipe_angle' | 'fade_zoom' | 'circle_wipe';
   layoutHint?: 'auto' | 'top_2x2' | 'split_left' | 'split_right';
   primaryColor?: string;
   secondaryColor?: string;
   accentWords?: string[];
   tiltDeg?: number;
+}
+
+export interface VoiceCallout {
+  text: string;
+  wordIdx: number;
+  emoji?: string;
 }
 
 export interface PitchPlayer {
@@ -96,6 +102,7 @@ export interface ClipPayload {
   direction?: ClipDirection;
   pitch?: TacticalPitchData;
   matchup?: MatchupData;
+  callouts?: VoiceCallout[];
 }
 
 export interface MotionProps {
@@ -287,7 +294,7 @@ const TacticalPitchOverlay: React.FC<{
   const enter = spring({ frame: Math.round(elapsed * fps), fps, config: { damping: 14, stiffness: 130 } });
   const rawPlayers = (pitch.players || []).filter(
     (p) =>
-      !/^(?:d?[ée]cembre|janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)$/i.test(
+      !/^(?:[ée]voit|pr[ée]voit|d?[ée]cembre|janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[ûu]t|septembre|octobre|novembre|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)$/i.test(
         String(p.name || '').trim()
       )
   );
@@ -854,11 +861,55 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
         />
       ) : null}
 
+      {/* 2b. Wilo-style Tactical Blueprint Overlay (subtle pitch lines & dashed arrows) */}
+      {true ? (
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'radial-gradient(circle at 50% 32%, #1E4FBD 0%, #0C256D 54%, #050D29 100%)',
+            opacity: 0.86,
+            pointerEvents: 'none',
+          }}
+        >
+          <svg viewBox="0 0 1080 1920" style={{ width: '100%', height: '100%', opacity: 0.20 }}>
+            <rect x="70" y="130" width="940" height="1060" rx="20" fill="none" stroke="#FFFFFF" strokeWidth="4" />
+            <line x1="70" y1="660" x2="1010" y2="660" stroke="#FFFFFF" strokeWidth="4" />
+            <circle cx="540" cy="660" r="145" fill="none" stroke="#FFFFFF" strokeWidth="4" />
+            <path d="M 220 980 Q 480 820 790 520" fill="none" stroke="#FFE135" strokeWidth="5" strokeDasharray="16 14" />
+            <polygon points="790,520 760,528 776,554" fill="#FFE135" />
+            <circle cx="220" cy="980" r="24" fill="none" stroke="#FFFFFF" strokeWidth="5" />
+            <path d="M 800 940 L 850 990 M 850 940 L 800 990" stroke="#FFFFFF" strokeWidth="6" strokeLinecap="round" />
+            <path d="M 240 310 L 290 360 M 290 310 L 240 360" stroke="#FFFFFF" strokeWidth="6" strokeLinecap="round" />
+          </svg>
+        </div>
+      ) : null}
+
+      {/* 2c. Viral Yellow Circle Wipe Transition */}
+      {dir.transition === 'circle_wipe' && frame < 11 ? (
+        <div
+          style={{
+            position: 'absolute',
+            left: '50%',
+            top: '45%',
+            width: interpolate(frame, [0, 11], [2200, 0]),
+            height: interpolate(frame, [0, 11], [2200, 0]),
+            transform: 'translate(-50%, -50%)',
+            borderRadius: '50%',
+            border: '16px solid #FFFFFF',
+            backgroundColor: '#FFE135',
+            opacity: interpolate(frame, [0, 8, 11], [0.95, 0.9, 0]),
+            pointerEvents: 'none',
+            zIndex: 98,
+          }}
+        />
+      ) : null}
+
       {/* 3. Top Progress Track */}
       <div
         style={{
           position: 'absolute',
-          top: 56,
+          top: 42,
           left: 56,
           right: 56,
           height: 6,
@@ -895,6 +946,63 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
           glow={theme.glow}
         />
       </div>
+
+      {/* 4b. Wilo-style Voiceover-Synced White Callout Reaction Pill */}
+      {(() => {
+        const list = clip.callouts || [];
+        if (!list.length) return null;
+        let current = list[0];
+        for (const item of list) {
+          const trig = (item.wordIdx / totalWords) * speechWin - 0.15;
+          if (elapsed >= trig) current = item;
+        }
+        const trigCur = Math.max(0, (current.wordIdx / totalWords) * speechWin - 0.15);
+        const pop = spring({
+          frame: Math.max(0, Math.round((elapsed - trigCur) * fps)),
+          fps,
+          config: { damping: 11, stiffness: 195 },
+        });
+        return (
+          <div
+            style={{
+              position: 'absolute',
+              top: 122,
+              left: 44,
+              right: 44,
+              display: 'flex',
+              justifyContent: 'center',
+              zIndex: 45,
+              pointerEvents: 'none',
+            }}
+          >
+            <div
+              style={{
+                maxWidth: 960,
+                padding: '13px 30px',
+                borderRadius: 99,
+                backgroundColor: '#FFFFFF',
+                color: '#0A1328',
+                fontSize: current.text.length > 28 ? 26 : 31,
+                fontWeight: 900,
+                letterSpacing: 0.8,
+                textTransform: 'uppercase',
+                textAlign: 'center',
+                boxShadow: '0 14px 32px rgba(0,0,0,0.48), 0 0 0 4px rgba(255,225,53,0.45)',
+                transform: `scale(${0.86 + 0.14 * pop}) translateY(${(1 - pop) * -14}px) rotate(-1.2deg)`,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {current.emoji ? <span style={{ fontSize: 30 }}>{current.emoji}</span> : null}
+              <span>{current.text}</span>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 5. Main Stage: Pitch Lineup vs Matchup Banner vs Duel Split vs Showcase */}
       {clip.pitch && clip.pitch.formation ? (
@@ -997,11 +1105,11 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
                     letterSpacing: isCur ? 0.8 : 0.3,
                     textTransform: 'uppercase',
                     color: isCur ? '#070B12' : (isAcc ? theme.secondary : '#FFFFFF'),
-                    backgroundColor: isCur ? '#F2A93B' : 'transparent',
+                    backgroundColor: isCur ? '#FFE135' : 'transparent',
                     padding: isCur ? '6px 18px' : '2px 4px',
                     borderRadius: isCur ? 16 : 0,
                     transform: isCur ? 'scale(1.06) rotate(-1.6deg)' : 'scale(1)',
-                    boxShadow: isCur ? '0 10px 26px rgba(242,169,59,0.45), 0 4px 12px rgba(0,0,0,0.65)' : 'none',
+                    boxShadow: isCur ? '0 10px 26px rgba(255,225,53,0.50), 0 4px 12px rgba(0,0,0,0.65)' : 'none',
                     WebkitTextStroke: isCur ? '0px transparent' : '3px rgba(0,0,0,0.92)',
                     paintOrder: 'stroke fill',
                     textShadow: isCur
