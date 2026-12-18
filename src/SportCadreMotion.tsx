@@ -355,7 +355,7 @@ const TacticalPitchOverlay: React.FC<{
     <div
       style={{
         position: 'absolute',
-        top: 196,
+        top: 232,
         left: 52,
         right: 52,
         height: 826,
@@ -635,7 +635,7 @@ const MatchupBannerOverlay: React.FC<{
     <div
       style={{
         position: 'absolute',
-        top: 230,
+        top: 252,
         left: 50,
         right: 50,
         height: 760,
@@ -966,7 +966,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
           <div
             style={{
               position: 'absolute',
-              top: 122,
+              top: 162,
               left: 44,
               right: 44,
               display: 'flex',
@@ -998,7 +998,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
               }}
             >
               {current.emoji ? <span style={{ fontSize: 30 }}>{current.emoji}</span> : null}
-              <span>{current.text}</span>
+              <span>{String(current.text || '').replace(/\s+(?:DE|DU|DES|LA|LE|LES|PAR|EN|POUR|AVEC|À|AU|AUX|UN|UNE|ET|OU|SE|QUI)$/i, '')}</span>
             </div>
           </div>
         );
