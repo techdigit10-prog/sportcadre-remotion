@@ -52,6 +52,34 @@ export interface ClipDirection {
   tiltDeg?: number;
 }
 
+export interface PitchPlayer {
+  name: string;
+  line: 'GK' | 'DEF' | 'MID' | 'ATT';
+  wordIdx?: number;
+  number?: string;
+}
+
+export interface TacticalPitchData {
+  formation: string;
+  title?: string;
+  players: PitchPlayer[];
+  opponent?: string;
+  opponentLogoDataUrl?: string;
+}
+
+export interface MatchupData {
+  teamA: string;
+  teamB: string;
+  teamALogoDataUrl?: string;
+  teamBLogoDataUrl?: string;
+  competition?: string;
+  dateLabel?: string;
+  stadium?: string;
+  teamAWordIdx?: number;
+  teamBWordIdx?: number;
+  dateWordIdx?: number;
+}
+
 export interface ClipPayload {
   id: number;
   duration: number;
@@ -65,6 +93,8 @@ export interface ClipPayload {
   stats?: MotionStat[];
   duels?: MotionDuel[];
   direction?: ClipDirection;
+  pitch?: TacticalPitchData;
+  matchup?: MatchupData;
 }
 
 export interface MotionProps {
@@ -230,6 +260,360 @@ const TiltedRibbon: React.FC<{
     {text}
   </div>
 );
+
+
+const TacticalPitchOverlay: React.FC<{
+  pitch: TacticalPitchData;
+  fps: number;
+  elapsed: number;
+  totalWords: number;
+  speechWin: number;
+  theme: ReturnType<typeof getTheme>;
+}> = ({ pitch, fps, elapsed, totalWords, speechWin, theme }) => {
+  const enter = spring({ frame: Math.round(elapsed * fps), fps, config: { damping: 14, stiffness: 130 } });
+  const linesOrder: Array<'ATT' | 'MID' | 'DEF' | 'GK'> = ['ATT', 'MID', 'DEF', 'GK'];
+  const yPct: Record<string, number> = { ATT: 21, MID: 47, DEF: 72, GK: 89 };
+  const lineLabels: Record<string, string> = { ATT: 'ATT', MID: 'MIL', DEF: 'DEF', GK: 'GB' };
+
+  const players = pitch.players || [];
+  const byLine: Record<string, PitchPlayer[]> = { ATT: [], MID: [], DEF: [], GK: [] };
+  for (const pl of players) {
+    const k = byLine[pl.line] ? pl.line : 'MID';
+    byLine[k].push(pl);
+  }
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: 196,
+        left: 56,
+        right: 56,
+        height: 820,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 16,
+        transform: `scale(${0.92 + 0.08 * enter})`,
+        opacity: Math.min(1, enter * 1.15),
+      }}
+    >
+      {/* Top Formation + Opponent Header */}
+      <div
+        style={{
+          width: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '12px 22px',
+          borderRadius: 20,
+          background: 'rgba(10,16,28,0.88)',
+          border: `2px solid ${theme.secondary}`,
+          boxShadow: `0 12px 30px rgba(0,0,0,0.55)`,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <div
+            style={{
+              padding: '6px 16px',
+              borderRadius: 12,
+              background: theme.primary,
+              color: theme.textOnPrimary,
+              fontSize: 30,
+              fontWeight: 900,
+              letterSpacing: 1.5,
+            }}
+          >
+            {pitch.formation || '4-3-3'}
+          </div>
+          <div style={{ fontSize: 25, fontWeight: 800, color: '#FFFFFF', textTransform: 'uppercase', letterSpacing: 1 }}>
+            {pitch.title || 'COMPOSITION'}
+          </div>
+        </div>
+        {pitch.opponent ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 20, fontWeight: 800, color: '#F2A93B' }}>VS</span>
+            {pitch.opponentLogoDataUrl ? (
+              <Img src={pitch.opponentLogoDataUrl} style={{ width: 40, height: 40, objectFit: 'contain' }} />
+            ) : null}
+            <span style={{ fontSize: 20, fontWeight: 800, color: '#E2E8F0', textTransform: 'uppercase' }}>
+              {pitch.opponent}
+            </span>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Animated Green Football Pitch */}
+      <div
+        style={{
+          position: 'relative',
+          width: '100%',
+          flex: 1,
+          borderRadius: 28,
+          overflow: 'hidden',
+          border: '3px solid rgba(255,255,255,0.42)',
+          background:
+            'repeating-linear-gradient(180deg, #0D5C34 0px, #0D5C34 72px, #0F6B3D 72px, #0F6B3D 144px)',
+          boxShadow: '0 24px 60px rgba(0,0,0,0.72), inset 0 0 80px rgba(0,0,0,0.35)',
+        }}
+      >
+        {/* SVG Pitch Markings */}
+        <svg viewBox="0 0 960 680" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}>
+          <rect x="28" y="24" width="904" height="632" rx="10" fill="none" stroke="rgba(255,255,255,0.55)" strokeWidth="4" />
+          <line x1="28" y1="340" x2="932" y2="340" stroke="rgba(255,255,255,0.45)" strokeWidth="3.5" />
+          <circle cx="480" cy="340" r="88" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="3.5" />
+          <circle cx="480" cy="340" r="7" fill="rgba(255,255,255,0.7)" />
+          <rect x="260" y="24" width="440" height="122" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="3.5" />
+          <rect x="355" y="24" width="250" height="46" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="3.5" />
+          <rect x="260" y="534" width="440" height="122" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="3.5" />
+          <rect x="355" y="610" width="250" height="46" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="3.5" />
+        </svg>
+
+        {/* Voiceover-Synced Players */}
+        {linesOrder.map((lineKey) => {
+          const row = byLine[lineKey];
+          if (!row.length) return null;
+          return row.map((pl, idx) => {
+            const trig =
+              typeof pl.wordIdx === 'number'
+                ? Math.max(0.08, (pl.wordIdx / totalWords) * speechWin - 0.35)
+                : 0.18 + idx * 0.22;
+            const localFrame = Math.round((elapsed - trig) * fps);
+            if (localFrame < 0) return null;
+            const pop = spring({ frame: localFrame, fps, config: { damping: 11, stiffness: 170 } });
+            const xPct = row.length === 1 ? 50 : 18 + (idx / (row.length - 1)) * 64;
+            const initials = pl.name
+              .split(/\s+/)
+              .filter(Boolean)
+              .map((p) => p[0])
+              .join('')
+              .slice(0, 2)
+              .toUpperCase();
+            return (
+              <div
+                key={`${lineKey}-${idx}-${pl.name}`}
+                style={{
+                  position: 'absolute',
+                  left: `${xPct}%`,
+                  top: `${yPct[lineKey]}%`,
+                  transform: `translate(-50%, -50%) scale(${pop})`,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 7,
+                  maxWidth: 230,
+                }}
+              >
+                <div
+                  style={{
+                    width: 84,
+                    height: 84,
+                    borderRadius: '50%',
+                    background: `radial-gradient(circle at 30% 30%, ${theme.primary}, #0A101C)`,
+                    border: `4px solid ${theme.secondary}`,
+                    boxShadow: `0 10px 26px rgba(0,0,0,0.68), 0 0 22px ${theme.glow}`,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#FFFFFF',
+                  }}
+                >
+                  <div style={{ fontSize: 28, fontWeight: 900, lineHeight: 1 }}>{pl.number || initials}</div>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: theme.secondary, marginTop: 2 }}>{lineLabels[lineKey]}</div>
+                </div>
+                <div
+                  style={{
+                    padding: '6px 14px',
+                    borderRadius: 12,
+                    background: 'rgba(6,10,18,0.92)',
+                    border: '1.5px solid rgba(255,255,255,0.26)',
+                    fontSize: 22,
+                    fontWeight: 900,
+                    color: '#FFFFFF',
+                    textAlign: 'center',
+                    textTransform: 'uppercase',
+                    whiteSpace: 'nowrap',
+                    boxShadow: '0 8px 18px rgba(0,0,0,0.6)',
+                  }}
+                >
+                  {pl.name}
+                </div>
+              </div>
+            );
+          });
+        })}
+      </div>
+    </div>
+  );
+};
+
+const MatchupBannerOverlay: React.FC<{
+  matchup: MatchupData;
+  clip: ClipPayload;
+  fps: number;
+  elapsed: number;
+  totalWords: number;
+  speechWin: number;
+  theme: ReturnType<typeof getTheme>;
+}> = ({ matchup, clip, fps, elapsed, totalWords, speechWin, theme }) => {
+  const trigA = typeof matchup.teamAWordIdx === 'number' ? Math.max(0.05, (matchup.teamAWordIdx / totalWords) * speechWin - 0.35) : 0.08;
+  const trigB = typeof matchup.teamBWordIdx === 'number' ? Math.max(0.18, (matchup.teamBWordIdx / totalWords) * speechWin - 0.35) : 0.32;
+  const trigDate = typeof matchup.dateWordIdx === 'number' ? Math.max(0.35, (matchup.dateWordIdx / totalWords) * speechWin - 0.35) : 0.55;
+
+  const sA = spring({ frame: Math.max(0, Math.round((elapsed - trigA) * fps)), fps, config: { damping: 12, stiffness: 150 } });
+  const sB = spring({ frame: Math.max(0, Math.round((elapsed - trigB) * fps)), fps, config: { damping: 12, stiffness: 150 } });
+  const sVs = spring({ frame: Math.max(0, Math.round((elapsed - trigB + 0.08) * fps)), fps, config: { damping: 10, stiffness: 180 } });
+  const sFoot = spring({ frame: Math.max(0, Math.round((elapsed - trigDate) * fps)), fps, config: { damping: 14, stiffness: 140 } });
+
+  const TeamCard = (name: string, logo: string | undefined, accent: string, s: number, fromX: number) => (
+    <div
+      style={{
+        width: 390,
+        height: 450,
+        borderRadius: 32,
+        background: 'rgba(10,16,28,0.88)',
+        border: `3px solid ${accent}`,
+        boxShadow: `0 24px 60px rgba(0,0,0,0.75), 0 0 36px ${hexToGlow(accent, 0.35)}`,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: 28,
+        gap: 24,
+        transform: `translateX(${(1 - s) * fromX}px) scale(${0.9 + 0.1 * s})`,
+      }}
+    >
+      <div
+        style={{
+          width: 220,
+          height: 220,
+          borderRadius: 28,
+          background: 'rgba(255,255,255,0.06)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: 18,
+          overflow: 'hidden',
+        }}
+      >
+        {logo ? (
+          <Img src={logo} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+        ) : (
+          <div style={{ fontSize: 64, fontWeight: 900, color: accent }}>
+            {name.slice(0, 3).toUpperCase()}
+          </div>
+        )}
+      </div>
+      <div
+        style={{
+          fontSize: name.length > 14 ? 30 : 36,
+          fontWeight: 900,
+          color: '#FFFFFF',
+          textAlign: 'center',
+          textTransform: 'uppercase',
+          letterSpacing: 1.2,
+          lineHeight: 1.15,
+        }}
+      >
+        {name}
+      </div>
+    </div>
+  );
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: 230,
+        left: 50,
+        right: 50,
+        height: 760,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 36,
+      }}
+    >
+      {/* Competition Pill */}
+      {matchup.competition ? (
+        <div
+          style={{
+            padding: '12px 32px',
+            borderRadius: 99,
+            background: theme.primary,
+            color: theme.textOnPrimary,
+            fontSize: 28,
+            fontWeight: 900,
+            letterSpacing: 2,
+            textTransform: 'uppercase',
+            boxShadow: `0 12px 30px ${theme.glow}`,
+            transform: `rotate(-1.8deg) scale(${sA})`,
+          }}
+        >
+          🏆 {matchup.competition}
+        </div>
+      ) : null}
+
+      {/* Two Clubs Face-to-Face */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 26, width: '100%' }}>
+        {TeamCard(matchup.teamA, matchup.teamALogoDataUrl || clip.imageDataUrl, '#E11D48', sA, -120)}
+        <div
+          style={{
+            width: 112,
+            height: 112,
+            borderRadius: '50%',
+            background: 'linear-gradient(135deg, #F2A93B, #E11D48)',
+            border: '5px solid #FFFFFF',
+            boxShadow: '0 0 40px rgba(242,169,59,0.75)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 42,
+            fontWeight: 900,
+            color: '#FFFFFF',
+            transform: `scale(${sVs}) rotate(${(1 - sVs) * -180}deg)`,
+            zIndex: 10,
+            flexShrink: 0,
+          }}
+        >
+          VS
+        </div>
+        {TeamCard(matchup.teamB, matchup.teamBLogoDataUrl, '#38BDF8', sB, 120)}
+      </div>
+
+      {/* Date / Stadium Footer */}
+      {matchup.dateLabel || matchup.stadium ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 20,
+            padding: '16px 34px',
+            borderRadius: 20,
+            background: 'rgba(10,16,28,0.9)',
+            border: '2px solid rgba(242,169,59,0.65)',
+            boxShadow: '0 14px 32px rgba(0,0,0,0.65)',
+            transform: `translateY(${(1 - sFoot) * 32}px) scale(${sFoot})`,
+            opacity: sFoot,
+          }}
+        >
+          {matchup.dateLabel ? (
+            <div style={{ fontSize: 28, fontWeight: 900, color: '#F2A93B', textTransform: 'uppercase' }}>
+              📅 {matchup.dateLabel}
+            </div>
+          ) : null}
+          {matchup.stadium ? (
+            <div style={{ fontSize: 26, fontWeight: 800, color: '#E2E8F0', textTransform: 'uppercase' }}>
+              🏟️ {matchup.stadium}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+};
 
 const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> = ({
   clip,
@@ -409,8 +793,27 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
         />
       </div>
 
-      {/* 5. Main Stage: Duel Split vs Showcase / Top 2x2 Grid */}
-      {duel ? (
+      {/* 5. Main Stage: Pitch Lineup vs Matchup Banner vs Duel Split vs Showcase */}
+      {clip.pitch && clip.pitch.players && clip.pitch.players.length >= 2 ? (
+        <TacticalPitchOverlay
+          pitch={clip.pitch}
+          fps={fps}
+          elapsed={elapsed}
+          totalWords={totalWords}
+          speechWin={speechWin}
+          theme={theme}
+        />
+      ) : clip.matchup && clip.matchup.teamA && clip.matchup.teamB ? (
+        <MatchupBannerOverlay
+          matchup={clip.matchup}
+          clip={clip}
+          fps={fps}
+          elapsed={elapsed}
+          totalWords={totalWords}
+          speechWin={speechWin}
+          theme={theme}
+        />
+      ) : duel ? (
         <DuelOverlay
           duel={duel}
           clip={clip}
@@ -795,6 +1198,7 @@ const ShowcaseOverlay: React.FC<{
               width: '100%',
               height: '100%',
               objectFit: 'cover',
+              objectPosition: '50% 18%',
               transform: getCameraTransform(dir.cameraMove, Math.min(1, elapsed / Math.max(0.5, clip.duration))),
             }}
           />
