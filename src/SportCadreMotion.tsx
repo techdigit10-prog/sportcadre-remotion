@@ -96,6 +96,7 @@ export interface ClipPayload {
   role?: string;
   entityName?: string;
   imageDataUrl?: string;
+  extraImageDataUrls?: string[];
   voiceoverDataUrl?: string;
   stats?: MotionStat[];
   duels?: MotionDuel[];
@@ -103,6 +104,7 @@ export interface ClipPayload {
   pitch?: TacticalPitchData;
   matchup?: MatchupData;
   callouts?: VoiceCallout[];
+  mentionedPlayers?: { name: string; status: 'ABSENT' | 'CITÉ'; wordIdx: number }[];
 }
 
 export interface MotionProps {
@@ -187,6 +189,27 @@ const formatCounter = (val: number, origStr: string) => {
 };
 
 const StatThumb: React.FC<{ st: MotionStat; size: number }> = ({ st, size }) => {
+  if (/premier\s+league/i.test(String(st.valueText || ''))) {
+    return (
+      <div
+        style={{
+          width: size,
+          height: size,
+          borderRadius: 16,
+          background: 'linear-gradient(135deg, #37003C, #6A0DAD)',
+          border: '2px solid #00FF87',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: Math.round(size * 0.56),
+          boxShadow: '0 8px 18px rgba(55,0,60,0.6)',
+          flexShrink: 0,
+        }}
+      >
+        <span style={{ color: '#FFFFFF', fontWeight: 900, fontSize: Math.round(size * 0.42), letterSpacing: -1 }}>PL</span>
+      </div>
+    );
+  }
   if (st.thumbDataUrl) {
     return (
       <div
@@ -281,6 +304,156 @@ const parseFormationRows = (formation?: string): number[] => {
   const sum = nums.reduce((a, b) => a + b, 0);
   if (sum > 10) return [4, 3, 3];
   return nums; // [DEF, MID, (AM), ATT]
+};
+
+const CyclingPhoto: React.FC<{
+  photos: string[];
+  elapsed: number;
+  duration: number;
+  cameraTransform: string;
+}> = ({ photos, elapsed, duration, cameraTransform }) => {
+  const valid = photos.filter(Boolean);
+  if (!valid.length) return null;
+  if (valid.length === 1) {
+    return (
+      <Img
+        src={valid[0]}
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          objectPosition: '50% 18%',
+          transform: cameraTransform,
+        }}
+      />
+    );
+  }
+  const seg = Math.max(0.8, duration / valid.length);
+  const idx = Math.min(valid.length - 1, Math.floor(Math.max(0, elapsed) / seg));
+  const localT = Math.max(0, elapsed - idx * seg);
+  const fade = idx > 0 ? Math.min(1, localT / 0.28) : 1;
+  const prevSrc = idx > 0 ? valid[idx - 1] : valid[idx];
+  return (
+    <>
+      {idx > 0 && fade < 1 ? (
+        <Img
+          src={prevSrc}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            objectPosition: '50% 18%',
+            transform: cameraTransform,
+          }}
+        />
+      ) : null}
+      <Img
+        src={valid[idx]}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          objectPosition: '50% 18%',
+          opacity: fade,
+          transform: cameraTransform,
+        }}
+      />
+    </>
+  );
+};
+
+const MentionedPlayersStrip: React.FC<{
+  players: { name: string; status: 'ABSENT' | 'CITÉ'; wordIdx: number }[];
+  subtitle: string;
+  elapsed: number;
+  duration: number;
+  fps: number;
+  topPx: number;
+}> = ({ players, subtitle, elapsed, duration, fps, topPx }) => {
+  if (!players || !players.length) return null;
+  const totalWords = Math.max(1, subtitle.trim().split(/\s+/).filter(Boolean).length);
+  const speechWin = Math.max(0.4, duration - 0.18);
+  const anyAbsent = players.some(p => p.status === 'ABSENT');
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: topPx,
+        left: 48,
+        right: 48,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        gap: 12,
+        zIndex: 45,
+      }}
+    >
+      <div
+        style={{
+          fontSize: 20,
+          fontWeight: 900,
+          letterSpacing: 1.6,
+          textTransform: 'uppercase',
+          color: anyAbsent ? '#FCA5A5' : '#FFE135',
+          textShadow: '0 2px 8px rgba(0,0,0,0.85)',
+        }}
+      >
+        {anyAbsent ? '🚫 JOUEURS ABSENTS' : '👥 JOUEURS CITÉS'}
+      </div>
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          justifyContent: 'center',
+          gap: 14,
+        }}
+      >
+        {players.slice(0, 6).map((pl, i) => {
+          const trig = Math.max(0.1, (pl.wordIdx / totalWords) * speechWin - 0.35);
+          if (elapsed < trig) return null;
+          const lf = Math.max(0, Math.round((elapsed - trig) * fps));
+          const pop = spring({ frame: lf, fps, config: { damping: 11, stiffness: 190 } });
+          const isAbs = pl.status === 'ABSENT';
+          return (
+            <div
+              key={`${pl.name}-${i}`}
+              style={{
+                transform: `scale(${0.75 + 0.25 * pop}) translateY(${(1 - pop) * 18}px)`,
+                opacity: Math.min(1, pop * 1.3),
+                background: isAbs
+                  ? 'linear-gradient(135deg, #991B1B, #DC2626)'
+                  : 'linear-gradient(135deg, #0F172A, #1E3A8A)',
+                border: `3px solid ${isAbs ? '#FCA5A5' : '#FFE135'}`,
+                borderRadius: 999,
+                padding: '12px 24px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                boxShadow: '0 12px 26px rgba(0,0,0,0.65)',
+              }}
+            >
+              <span style={{ fontSize: 22 }}>{isAbs ? '🚫' : '⚽'}</span>
+              <span
+                style={{
+                  fontSize: 26,
+                  fontWeight: 900,
+                  color: '#FFFFFF',
+                  letterSpacing: 0.8,
+                  textTransform: 'uppercase',
+                }}
+              >
+                {pl.name}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 };
 
 const TacticalPitchOverlay: React.FC<{
@@ -1408,18 +1581,12 @@ const ShowcaseOverlay: React.FC<{
           backgroundColor: '#0F172A',
         }}
       >
-        {clip.imageDataUrl ? (
-          <Img
-            src={clip.imageDataUrl}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              objectPosition: '50% 18%',
-              transform: getCameraTransform(dir.cameraMove, Math.min(1, elapsed / Math.max(0.5, clip.duration))),
-            }}
-          />
-        ) : null}
+        <CyclingPhoto
+          photos={[clip.imageDataUrl || '', ...(clip.extraImageDataUrls || [])]}
+          elapsed={elapsed}
+          duration={clip.duration}
+          cameraTransform={getCameraTransform(dir.cameraMove, Math.min(1, elapsed / Math.max(0.5, clip.duration)))}
+        />
         <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 60%, rgba(5,8,14,0.88) 100%)' }} />
         <div
           style={{
@@ -1450,6 +1617,18 @@ const ShowcaseOverlay: React.FC<{
           </div>
         ) : null}
       </div>
+
+      {/* Voice-synced Named Players / Absents badges (works even without extra player photos) */}
+      {clip.mentionedPlayers && clip.mentionedPlayers.length >= 2 ? (
+        <MentionedPlayersStrip
+          players={clip.mentionedPlayers}
+          subtitle={clip.subtitle}
+          elapsed={elapsed}
+          duration={clip.duration}
+          fps={fps}
+          topPx={hasStats ? 862 : 980}
+        />
+      ) : null}
 
       {/* Mobile-style Tilted Headline Ribbon on standard cards */}
       {!hasStats && clip.headline ? (
