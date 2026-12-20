@@ -1516,7 +1516,7 @@ const ShowcaseOverlay: React.FC<{
             gap: 20,
           }}
         >
-          {stats.slice(0, 4).map((st, idx) => {
+          {stats.slice(0, 5).map((st, idx) => {
             const trig = idx === 0 ? 0.12 : Math.max(0.18, (st.wordIdx / totalWords) * speechWin - 0.5);
             if (elapsed < trig) return <div key={idx} />;
             const s = spring({ frame: Math.round((elapsed - trig) * fps), fps, config: { damping: 11, stiffness: 155 } });
@@ -1567,10 +1567,10 @@ const ShowcaseOverlay: React.FC<{
       <div
         style={{
           position: 'absolute',
-          top: hasStats ? 226 : 210,
-          left: hasStats ? (dir.layoutHint === 'split_right' ? 600 : 50) : 108,
-          width: hasStats ? 430 : 864,
-          height: hasStats ? 610 : 750,
+          top: hasStats ? (stats.length <= 2 ? 242 : 226) : 210,
+          left: hasStats ? (dir.layoutHint === 'split_right' ? (stats.length <= 2 ? 548 : 600) : 44) : 108,
+          width: hasStats ? (stats.length <= 2 ? 488 : 430) : 864,
+          height: hasStats ? (stats.length <= 2 ? 690 : 620) : 750,
           borderRadius: 32,
           overflow: 'hidden',
           border: `3px solid ${hasStats ? theme.secondary : theme.primary}`,
@@ -1668,7 +1668,7 @@ const ShowcaseOverlay: React.FC<{
             gap: compact ? 16 : 22,
           }}
         >
-          {stats.slice(0, 4).map((st, idx) => {
+          {stats.slice(0, 5).map((st, idx) => {
             const trig = idx === 0 ? 0.12 : Math.max(0.18, (st.wordIdx / totalWords) * speechWin - 0.5);
             if (elapsed < trig) return null;
             const localFrame = Math.round((elapsed - trig) * fps);
@@ -1693,7 +1693,7 @@ const ShowcaseOverlay: React.FC<{
                   background: 'linear-gradient(135deg, rgba(14,23,42,0.93), rgba(7,12,24,0.89))',
                   backdropFilter: 'blur(14px)',
                   borderRadius: 22,
-                  padding: compact ? '16px 20px' : '22px 24px',
+                  padding: stats.length <= 2 ? '30px 24px' : (compact ? '15px 18px' : '20px 22px'),
                   border: `2px solid ${st.accent}`,
                   borderLeft: `10px solid ${st.accent}`,
                   boxShadow: `0 18px 34px rgba(0,0,0,0.62), 0 0 22px ${st.accent}33`,
