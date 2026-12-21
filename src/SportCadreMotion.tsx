@@ -312,8 +312,18 @@ const CyclingPhoto: React.FC<{
   duration: number;
   cameraTransform: string;
 }> = ({ photos, elapsed, duration, cameraTransform }) => {
-  const valid = photos.filter(Boolean);
-  if (!valid.length) return null;
+  const valid = photos.filter((p) => typeof p === 'string' && p.trim().length > 24);
+  if (!valid.length) {
+    return (
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          background: 'linear-gradient(135deg, #0D2B6B 0%, #071940 55%, #0F172A 100%)',
+        }}
+      />
+    );
+  }
   if (valid.length === 1) {
     return (
       <Img
@@ -925,19 +935,21 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
   });
   const flashOpacity =
     dir.transition === 'flash_cut'
-      ? interpolate(frame, [0, 6], [0.55, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+      ? interpolate(frame, [0, 3, 9], [0.85, 0.48, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
       : 0;
   const whipX =
     dir.transition === 'whip_left'
-      ? interpolate(frame, [0, 8], [75, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+      ? interpolate(frame, [0, 12], [140, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
       : 0;
   const sceneZoom =
     dir.transition === 'fade_zoom'
-      ? interpolate(frame, [0, 10], [1.05, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
-      : 1;
+      ? interpolate(frame, [0, 14], [1.13, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+      : dir.transition === 'flash_cut'
+        ? interpolate(frame, [0, 10], [1.06, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+        : 1;
   const wipeClip =
-    dir.transition === 'wipe_angle' && frame < 10
-      ? `polygon(0 0, ${interpolate(frame, [0, 10], [18, 120])}% 0, ${interpolate(frame, [0, 10], [0, 100])}% 100%, 0 100%)`
+    dir.transition === 'wipe_angle' && frame < 13
+      ? `polygon(0 0, ${interpolate(frame, [0, 13], [10, 130])}% 0, ${interpolate(frame, [0, 13], [-25, 105])}% 100%, 0 100%)`
       : undefined;
   const bgScale = interpolate(sceneProgress, [0, 1], [1.14, 1.24]);
   const bgShiftX = interpolate(sceneProgress, [0, 1], [-14, 14]);
@@ -1058,22 +1070,40 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
         </div>
       ) : null}
 
-      {/* 2c. Viral Yellow Circle Wipe Transition */}
-      {dir.transition === 'circle_wipe' && frame < 11 ? (
+      {/* 2c. Viral Yellow Circle Wipe Transition (Mobile Parity) */}
+      {dir.transition === 'circle_wipe' && frame < 14 ? (
         <div
           style={{
             position: 'absolute',
             left: '50%',
             top: '45%',
-            width: interpolate(frame, [0, 11], [2200, 0]),
-            height: interpolate(frame, [0, 11], [2200, 0]),
+            width: interpolate(frame, [0, 14], [2400, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
+            height: interpolate(frame, [0, 14], [2400, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
             transform: 'translate(-50%, -50%)',
             borderRadius: '50%',
-            border: '16px solid #FFFFFF',
+            border: '20px solid #FFFFFF',
             backgroundColor: '#FFE135',
-            opacity: interpolate(frame, [0, 8, 11], [0.95, 0.9, 0]),
+            boxShadow: '0 0 80px rgba(255,225,53,0.65)',
+            opacity: interpolate(frame, [0, 10, 14], [0.98, 0.92, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
             pointerEvents: 'none',
             zIndex: 98,
+          }}
+        />
+      ) : null}
+      {/* 2d. Diagonal Slash Accent on wipe_angle (Mobile Parity) */}
+      {dir.transition === 'wipe_angle' && frame < 13 ? (
+        <div
+          style={{
+            position: 'absolute',
+            top: '-10%',
+            bottom: '-10%',
+            width: 340,
+            left: `${interpolate(frame, [0, 13], [-32, 115], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })}%`,
+            transform: 'skewX(-18deg)',
+            background: 'linear-gradient(90deg, rgba(11,31,71,0) 0%, #071226 42%, #FFE135 52%, rgba(255,225,53,0) 100%)',
+            opacity: interpolate(frame, [0, 10, 13], [0.95, 0.85, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
+            pointerEvents: 'none',
+            zIndex: 97,
           }}
         />
       ) : null}
@@ -1431,6 +1461,26 @@ const DuelOverlay: React.FC<{
   );
 };
 
+const getStatCardMotion = (variant: number, s: number, fromLeft: boolean, idleOffset = 0): string => {
+  const dirSign = fromLeft ? -1 : 1;
+  const inv = 1 - s;
+  const idle = Math.abs(inv) < 0.02 ? idleOffset : 0;
+  switch (Math.abs(variant) % 6) {
+    case 0: // Directional whip with micro-skew
+      return `translateX(${inv * dirSign * 98}px) translateY(${idle}px) skewX(${inv * dirSign * 7}deg) scale(${0.92 + 0.08 * s})`;
+    case 1: // Playful pop bounce with slight tilt
+      return `translateY(${idle}px) scale(${0.58 + 0.42 * s}) rotate(${inv * dirSign * -6}deg)`;
+    case 2: // Drop slam from above
+      return `translateY(${inv * -52 + idle}px) scale(${1.08 - 0.08 * s})`;
+    case 3: // 3D card flip
+      return `perspective(900px) rotateY(${inv * dirSign * 68}deg) translateY(${idle}px) scale(${0.94 + 0.06 * s})`;
+    case 4: // Elastic rise from below
+      return `translateY(${inv * 58 + idle}px) scale(${0.88 + 0.12 * s})`;
+    default: // Corner swing in
+      return `translate(${inv * dirSign * 56}px, ${inv * 30 + idle}px) rotate(${inv * dirSign * 7}deg) scale(${0.9 + 0.1 * s})`;
+  }
+};
+
 const ShowcaseOverlay: React.FC<{
   stats: MotionStat[];
   clip: ClipPayload;
@@ -1445,7 +1495,7 @@ const ShowcaseOverlay: React.FC<{
   const imgSpring = spring({ frame: Math.round(elapsed * fps), fps, config: { damping: 13, stiffness: 135 } });
   const dir: ClipDirection = clip.direction || {};
   const hasWidePlace = stats.some((s) => /stade|camp nou|bernabeu|montju/i.test(`${s.label} ${s.valueText}`));
-  const useTopGrid = hasStats && stats.length >= 2 && (hasWidePlace || dir.layoutHint === 'top_2x2');
+  const useTopGrid = hasStats && stats.length >= 2 && (dir.layoutHint === 'top_2x2' || (hasWidePlace && dir.layoutHint !== 'split_left' && dir.layoutHint !== 'split_right'));
   const compact = stats.length >= 3;
 
   // --- LAYOUT A: Top Hero + 2x2 Tile Grid (Mobile Camp Nou Style!) ---
@@ -1467,12 +1517,13 @@ const ShowcaseOverlay: React.FC<{
             backgroundColor: '#0F172A',
           }}
         >
-          {clip.imageDataUrl ? (
-            <Img
-              src={clip.imageDataUrl}
-              style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `scale(${1.02 + elapsed * 0.015})` }}
-            />
-          ) : null}
+          <CyclingPhoto
+            photos={[clip.imageDataUrl || '', ...(clip.extraImageDataUrls || [])]}
+            elapsed={elapsed}
+            duration={clip.duration}
+            cameraTransform={`scale(${1.02 + elapsed * 0.015})`}
+          />
+          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 58%, rgba(5,8,14,0.88) 100%)' }} />
           <div
             style={{
               position: 'absolute',
@@ -1484,26 +1535,26 @@ const ShowcaseOverlay: React.FC<{
               background: 'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.22) 50%, rgba(255,255,255,0) 100%)',
             }}
           />
+          {clip.entityName ? (
+            <div
+              style={{
+                position: 'absolute',
+                bottom: 16,
+                left: 20,
+                right: 20,
+                textAlign: 'center',
+                fontSize: 24,
+                fontWeight: 900,
+                letterSpacing: 1.4,
+                color: '#FFFFFF',
+                textTransform: 'uppercase',
+                textShadow: '0 3px 12px rgba(0,0,0,0.9)',
+              }}
+            >
+              {clip.entityName}
+            </div>
+          ) : null}
         </div>
-
-        {clip.entityName ? (
-          <div
-            style={{
-              position: 'absolute',
-              top: 538,
-              left: 0,
-              right: 0,
-              textAlign: 'center',
-              fontSize: 28,
-              fontWeight: 900,
-              letterSpacing: 1.4,
-              color: 'rgba(255,255,255,0.88)',
-              textTransform: 'uppercase',
-            }}
-          >
-            {clip.entityName}
-          </div>
-        ) : null}
 
         <div
           style={{
@@ -1526,13 +1577,16 @@ const ShowcaseOverlay: React.FC<{
               typeof st.num === 'number' && !isNaN(st.num)
                 ? `${st.prefix || ''}${formatCounter(st.num * easeP, st.valueText)}${st.suffix || ''}`
                 : `${st.prefix || ''}${st.valueText}${st.suffix || ''}`;
-            const dir = idx % 2 === 0 ? -48 : 48;
+            const cardIdle = Math.sin(elapsed * 2.5 + idx * 1.1) * 2.2;
+            const clipSeed = String(clip.id || '').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+            const cardTransform = getStatCardMotion(clipSeed + idx, s, idx % 2 === 0, cardIdle);
 
             return (
               <div
                 key={idx}
                 style={{
-                  transform: `translateX(${(1 - s) * dir}px) scale(${0.9 + 0.1 * s})`,
+                  transform: cardTransform,
+                  opacity: Math.min(1, s * 1.35),
                   background: 'linear-gradient(135deg, rgba(14,23,42,0.94), rgba(7,12,24,0.90))',
                   borderRadius: 22,
                   padding: '18px 20px',
@@ -1672,8 +1726,12 @@ const ShowcaseOverlay: React.FC<{
             const trig = idx === 0 ? 0.12 : Math.max(0.18, (st.wordIdx / totalWords) * speechWin - 0.5);
             if (elapsed < trig) return null;
             const localFrame = Math.round((elapsed - trig) * fps);
-            const s = spring({ frame: localFrame, fps, config: { damping: 11, stiffness: 160 } });
-            const slideX = interpolate(s, [0, 1], [82, 0]);
+            const spCfg = idx % 3 === 0 ? { damping: 10, stiffness: 175 } : (idx % 3 === 1 ? { damping: 12, stiffness: 140 } : { damping: 9, stiffness: 190 });
+            const s = spring({ frame: localFrame, fps, config: spCfg });
+            const fromLeft = dir.layoutHint === 'split_right';
+            const cardIdle = Math.sin(elapsed * 2.4 + idx * 1.25) * 2.4;
+            const clipSeed = String(clip.id || '').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+            const cardTransform = getStatCardMotion(clipSeed + idx * 2, s, fromLeft, cardIdle);
             const isPct = (st.suffix || '').includes('%') && typeof st.num === 'number';
             const cntP = Math.min(1, Math.max(0, (elapsed - trig) / 0.45));
             const easeP = 1 - Math.pow(1 - cntP, 3);
@@ -1689,7 +1747,8 @@ const ShowcaseOverlay: React.FC<{
               <div
                 key={idx}
                 style={{
-                  transform: `translateX(${slideX}px) scale(${0.92 + 0.08 * s})`,
+                  transform: cardTransform,
+                  opacity: Math.min(1, s * 1.35),
                   background: 'linear-gradient(135deg, rgba(14,23,42,0.93), rgba(7,12,24,0.89))',
                   backdropFilter: 'blur(14px)',
                   borderRadius: 22,
