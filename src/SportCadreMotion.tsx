@@ -1243,7 +1243,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
             position: 'absolute',
             inset: 0,
             background: 'radial-gradient(circle at 50% 32%, #1E4FBD 0%, #0C256D 54%, #050D29 100%)',
-            opacity: 0.86,
+            opacity: 0.42,
             pointerEvents: 'none',
           }}
         >
@@ -1684,36 +1684,176 @@ const ShowcaseOverlay: React.FC<{
   const hasStats = stats.length > 0;
   const imgSpring = spring({ frame: Math.round(elapsed * fps), fps, config: { damping: 13, stiffness: 135 } });
   const dir: ClipDirection = clip.direction || {};
-  const hasWidePlace = stats.some((s) => /stade|camp nou|bernabeu|montju/i.test(`${s.label} ${s.valueText}`));
-  const useTopGrid = hasStats && stats.length >= 2 && (dir.layoutHint === 'top_2x2' || (hasWidePlace && dir.layoutHint !== 'split_left' && dir.layoutHint !== 'split_right'));
-  const compact = stats.length >= 3;
+  const stickerMode = clip.stickerMode || 'auto';
+  const showText = Boolean(clip.stickerShowText);
+  const clipSeed = String(clip.id || '').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
 
-  // --- LAYOUT A: Top Hero + 2x2 Tile Grid (Mobile Camp Nou Style!) ---
-  if (useTopGrid) {
-    return (
-      <>
+  // Fallback contextual stickers so every card can display glowing circular stickers (v19 blueprint style)
+  const fallbackPool = [
+    { emoji: '🔥', label: 'ACTU', color: '#F97316', wordIdx: 0 },
+    { emoji: '✨', label: 'FOCUS', color: '#FACC15', wordIdx: 0 },
+    { emoji: '⚡', label: 'IMPACT', color: '#38BDF8', wordIdx: 0 },
+    { emoji: '⚽', label: 'FOOT', color: '#22C55E', wordIdx: 0 },
+  ];
+  const rawStickers = (clip.stickers && clip.stickers.length > 0)
+    ? clip.stickers
+    : [fallbackPool[clipSeed % fallbackPool.length], fallbackPool[(clipSeed + 1) % fallbackPool.length]];
+  const showStickers = stickerMode !== 'off';
+  const showBubbles = hasStats && stickerMode !== 'only';
+  const visStickers = rawStickers.slice(0, showBubbles ? 2 : 3);
+
+  // v19 2-Phase Reveal:
+  // Phase 1 (0.00s -> 1.15s): Hero image/video displayed prominently front-and-center.
+  // Transition (1.15s -> 1.65s): Hero smoothly blurs & blends into the royal-blue tactical blueprint background.
+  // Phase 2 (1.35s -> end): Glowing circular stickers + sleek glassmorphic stat bubbles reveal cleanly.
+  const canReveal = clip.duration >= 1.8 && (showStickers || showBubbles);
+  const revealRaw = canReveal ? Math.min(1, Math.max(0, (elapsed - 1.15) / 0.50)) : (showStickers || showBubbles ? 1 : 0);
+  const revealP = revealRaw * revealRaw * (3 - 2 * revealRaw); // smoothstep
+
+  // Keep hero media blended into the background during Phase 2
+  const heroBgOpacity = 1 - revealP * 0.84; // 1.0 -> 0.16 subtle backdrop imprint
+  const heroScale = (0.94 + 0.06 * imgSpring) * (1 + revealP * 0.10);
+  const heroBlur = revealP * 14;
+  const heroFrameW = interpolate(revealP, [0, 1], [840, 1080]);
+  const heroFrameH = interpolate(revealP, [0, 1], [780, 1920]);
+  const heroFrameTop = interpolate(revealP, [0, 1], [230, 0]);
+  const heroFrameRadius = interpolate(revealP, [0, 1], [34, 0]);
+  const heroBorderAlpha = Math.max(0, 1 - revealP * 1.4);
+
+  const visibleStats = showBubbles ? stats.slice(0, 3) : [];
+  const stickersTop = visibleStats.length === 0 ? 450 : (visibleStats.length === 1 ? 390 : (visibleStats.length === 2 ? 320 : 275));
+  const statsTop = visibleStats.length === 1 ? 610 : (visibleStats.length === 2 ? 525 : 465);
+
+  const renderStickerBadge = (
+    st: { emoji: string; label: string; color: string },
+    size: number,
+    tiltDeg: number,
+    scaleVal: number,
+    opacityVal: number
+  ) => (
+    <div
+      style={{
+        transform: `rotate(${tiltDeg}deg) scale(${scaleVal})`,
+        opacity: opacityVal,
+        pointerEvents: 'none',
+      }}
+    >
+      {showText ? (
+        <div
+          style={{
+            backgroundColor: 'rgba(11, 20, 38, 0.92)',
+            backdropFilter: 'blur(18px)',
+            border: `2.5px solid ${st.color}`,
+            borderRadius: 999,
+            padding: '12px 26px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            fontSize: 30,
+            fontWeight: 800,
+            letterSpacing: 1.2,
+            color: '#FFFFFF',
+            textTransform: 'uppercase',
+            whiteSpace: 'nowrap',
+            boxShadow: `0 0 26px ${st.color}77, 0 14px 28px rgba(0,0,0,0.48)`,
+          }}
+        >
+          <span style={{ fontSize: 32 }}>{st.emoji}</span>
+          <span>{st.label}</span>
+        </div>
+      ) : (
+        <div
+          style={{
+            width: size,
+            height: size,
+            borderRadius: '50%',
+            backgroundColor: 'rgba(11, 20, 38, 0.92)',
+            backdropFilter: 'blur(18px)',
+            border: `3.5px solid ${st.color}`,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxShadow: `0 0 32px ${st.color}88, 0 16px 32px rgba(0,0,0,0.52), inset 0 1px 0 rgba(255,255,255,0.22)`,
+          }}
+        >
+          <span style={{ fontSize: Math.round(size * 0.50), lineHeight: 1 }}>{st.emoji}</span>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      {/* PHASE 2 BACKDROP: Royal-Blue Tactical Blueprint Grid (1001618751 / 1001618752 style) */}
+      {revealP > 0.01 ? (
         <div
           style={{
             position: 'absolute',
-            top: 204,
-            left: '50%',
-            width: 560,
-            height: 318,
-            borderRadius: 28,
-            overflow: 'hidden',
-            border: `3px solid ${theme.primary}`,
-            boxShadow: `0 24px 48px rgba(0,0,0,0.75), 0 0 30px ${theme.glow}`,
-            transform: `translateX(-50%) scale(${0.92 + 0.08 * imgSpring})`,
-            backgroundColor: '#0F172A',
+            inset: 0,
+            opacity: revealP * 0.92,
+            background: 'radial-gradient(circle at 50% 34%, #0F2D6B 0%, #091A3E 54%, #050D1E 100%)',
+            pointerEvents: 'none',
+            zIndex: 8,
           }}
         >
-          <CyclingPhoto
-            photos={[clip.imageDataUrl || '', ...(clip.extraImageDataUrls || [])]}
-            elapsed={elapsed}
-            duration={clip.duration}
-            cameraTransform={`scale(${1.02 + elapsed * 0.015})`}
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              backgroundImage:
+                'linear-gradient(to right, rgba(148,197,255,0.085) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,197,255,0.085) 1px, transparent 1px)',
+              backgroundSize: '72px 72px',
+            }}
           />
-          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 58%, rgba(5,8,14,0.88) 100%)' }} />
+          <div
+            style={{
+              position: 'absolute',
+              top: 210,
+              left: 56,
+              right: 56,
+              height: 830,
+              borderRadius: 30,
+              border: '1.5px solid rgba(148,197,255,0.16)',
+            }}
+          />
+        </div>
+      ) : null}
+
+      {/* PHASE 1 HERO MEDIA -> BLENDS INTO BACKGROUND IN PHASE 2 */}
+      <div
+        style={{
+          position: 'absolute',
+          top: heroFrameTop,
+          left: '50%',
+          width: heroFrameW,
+          height: heroFrameH,
+          borderRadius: heroFrameRadius,
+          overflow: 'hidden',
+          border: `3px solid ${heroBorderAlpha > 0.02 ? theme.secondary : 'transparent'}`,
+          boxShadow: heroBorderAlpha > 0.02 ? `0 28px 60px rgba(0,0,0,0.78), 0 0 36px ${theme.glow}` : 'none',
+          opacity: heroBgOpacity,
+          filter: heroBlur > 0.2 ? `blur(${heroBlur.toFixed(1)}px) saturate(1.15)` : 'none',
+          transform: `translateX(-50%) scale(${heroScale})`,
+          backgroundColor: '#0B1220',
+          zIndex: revealP > 0.35 ? 10 : 22,
+          pointerEvents: 'none',
+        }}
+      >
+        <CyclingPhoto
+          photos={[clip.imageDataUrl || '', ...(clip.extraImageDataUrls || [])]}
+          elapsed={elapsed}
+          duration={clip.duration}
+          cameraTransform={getCameraTransform(dir.cameraMove, Math.min(1, elapsed / Math.max(0.5, clip.duration)))}
+        />
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background: 'linear-gradient(180deg, rgba(0,0,0,0) 56%, rgba(5,8,14,0.88) 100%)',
+            opacity: Math.max(0, 1 - revealP * 1.2),
+          }}
+        />
+        {heroBorderAlpha > 0.05 ? (
           <div
             style={{
               position: 'absolute',
@@ -1723,139 +1863,26 @@ const ShowcaseOverlay: React.FC<{
               left: `${sheenPos}%`,
               transform: 'skewX(-22deg)',
               background: 'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.22) 50%, rgba(255,255,255,0) 100%)',
+              opacity: heroBorderAlpha,
             }}
           />
-          {clip.entityName ? (
-            <div
-              style={{
-                position: 'absolute',
-                bottom: 16,
-                left: 20,
-                right: 20,
-                textAlign: 'center',
-                fontSize: 24,
-                fontWeight: 900,
-                letterSpacing: 1.4,
-                color: '#FFFFFF',
-                textTransform: 'uppercase',
-                textShadow: '0 3px 12px rgba(0,0,0,0.9)',
-              }}
-            >
-              {clip.entityName}
-            </div>
-          ) : null}
-        </div>
-
-        <div
-          style={{
-            position: 'absolute',
-            top: 594,
-            left: 58,
-            right: 58,
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 20,
-          }}
-        >
-          {stats.slice(0, 5).map((st, idx) => {
-            const trig = idx === 0 ? 0.12 : Math.max(0.18, (st.wordIdx / totalWords) * speechWin - 0.5);
-            if (elapsed < trig) return <div key={idx} />;
-            const s = spring({ frame: Math.round((elapsed - trig) * fps), fps, config: { damping: 11, stiffness: 155 } });
-            const cntP = Math.min(1, Math.max(0, (elapsed - trig) / 0.45));
-            const easeP = 1 - Math.pow(1 - cntP, 3);
-            const displayVal =
-              typeof st.num === 'number' && !isNaN(st.num)
-                ? `${st.prefix || ''}${formatCounter(st.num * easeP, st.valueText)}${st.suffix || ''}`
-                : `${st.prefix || ''}${st.valueText}${st.suffix || ''}`;
-            const cardIdle = Math.sin(elapsed * 2.5 + idx * 1.1) * 2.2;
-            const clipSeed = String(clip.id || '').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-            const cardTransform = getStatCardMotion(clipSeed + idx, s, idx % 2 === 0, cardIdle);
-
-            return (
-              <div
-                key={idx}
-                style={{
-                  transform: cardTransform,
-                  opacity: Math.min(1, s * 1.35),
-                  background: 'linear-gradient(135deg, rgba(15,23,42,0.76), rgba(9,14,28,0.68))',
-                  backdropFilter: 'blur(20px)',
-                  borderRadius: 18,
-                  padding: '16px 18px',
-                  border: '1px solid rgba(255,255,255,0.14)',
-                  borderLeft: `4px solid ${st.accent}`,
-                  boxShadow: '0 12px 26px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.14)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 16,
-                }}
-              >
-                <StatThumb st={st} size={62} />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontSize: displayVal.length > 9 ? 26 : 34, fontWeight: 900, lineHeight: 1.12 }}>
-                    {displayVal}
-                  </div>
-                  <div style={{ fontSize: 17, fontWeight: 800, color: st.accent, marginTop: 4, letterSpacing: 1, textTransform: 'uppercase' }}>
-                    {st.label}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </>
-    );
-  }
-
-  // --- LAYOUT B: Left/Right Split Showcase OR Centered Hero + Tilted Headline Ribbon ---
-  return (
-    <>
-      <div
-        style={{
-          position: 'absolute',
-          top: hasStats ? (stats.length <= 2 ? 242 : 226) : 210,
-          left: hasStats ? (dir.layoutHint === 'split_right' ? (stats.length <= 2 ? 548 : 600) : 44) : 108,
-          width: hasStats ? (stats.length <= 2 ? 488 : 430) : 864,
-          height: hasStats ? (stats.length <= 2 ? 690 : 620) : 750,
-          borderRadius: 32,
-          overflow: 'hidden',
-          border: `3px solid ${hasStats ? theme.secondary : theme.primary}`,
-          boxShadow: `0 28px 60px rgba(0,0,0,0.78), 0 0 36px ${theme.glow}`,
-          transform: dir.entrance
-            ? getEntranceTransform(dir.entrance, imgSpring)
-            : `translateX(${hasStats ? (1 - imgSpring) * (dir.layoutHint === 'split_right' ? 55 : -55) : 0}px) scale(${0.93 + 0.07 * imgSpring})`,
-          backgroundColor: '#0F172A',
-        }}
-      >
-        <CyclingPhoto
-          photos={[clip.imageDataUrl || '', ...(clip.extraImageDataUrls || [])]}
-          elapsed={elapsed}
-          duration={clip.duration}
-          cameraTransform={getCameraTransform(dir.cameraMove, Math.min(1, elapsed / Math.max(0.5, clip.duration)))}
-        />
-        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0) 60%, rgba(5,8,14,0.88) 100%)' }} />
-        <div
-          style={{
-            position: 'absolute',
-            top: 0,
-            bottom: 0,
-            width: 110,
-            left: `${sheenPos}%`,
-            transform: 'skewX(-22deg)',
-            background: 'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.22) 50%, rgba(255,255,255,0) 100%)',
-          }}
-        />
-        {clip.entityName ? (
+        ) : null}
+        {/* Single entityName badge (shown ONLY during Phase 1 so it is never duplicated) */}
+        {clip.entityName && heroBorderAlpha > 0.04 ? (
           <div
             style={{
               position: 'absolute',
-              bottom: 24,
-              left: 24,
-              right: 24,
-              fontSize: hasStats ? 28 : 34,
+              bottom: 28,
+              left: 28,
+              right: 28,
+              textAlign: 'center',
+              fontSize: 34,
               fontWeight: 900,
-              letterSpacing: 1.2,
+              letterSpacing: 1.4,
+              color: '#FFFFFF',
               textTransform: 'uppercase',
-              textShadow: '0 4px 14px rgba(0,0,0,0.9)',
+              textShadow: '0 4px 16px rgba(0,0,0,0.92)',
+              opacity: heroBorderAlpha,
             }}
           >
             {clip.entityName}
@@ -1863,86 +1890,67 @@ const ShowcaseOverlay: React.FC<{
         ) : null}
       </div>
 
-      {clip.stickers && clip.stickers.length > 0 ? (
-        <MotionStickers
-          stickers={clip.stickers}
-          subtitle={clip.subtitle}
-          elapsed={elapsed}
-          duration={clip.duration}
-          fps={fps}
-          mode={clip.stickerMode || 'auto'}
-          showText={Boolean(clip.stickerShowText)}
-        />
-      ) : null}
-
-      {/* Voice-synced Named Players / Absents badges (works even without extra player photos) */}
-      {clip.mentionedPlayers && clip.mentionedPlayers.length >= 2 ? (
-        <MentionedPlayersStrip
-          players={clip.mentionedPlayers}
-          subtitle={clip.subtitle}
-          elapsed={elapsed}
-          duration={clip.duration}
-          fps={fps}
-          topPx={hasStats ? 862 : 980}
-        />
-      ) : null}
-
-      {/* Mobile-style Tilted Headline Ribbon on standard cards */}
-      {!hasStats && clip.headline ? (
+      {/* PHASE 2: Centered Glowing Circular Stickers Row */}
+      {showStickers && revealP > 0.05 ? (
         <div
           style={{
             position: 'absolute',
-            top: 934,
-            left: 58,
-            right: 58,
+            top: stickersTop,
+            left: 56,
+            right: 56,
             display: 'flex',
+            alignItems: 'center',
             justifyContent: 'center',
-            transform: `translateY(${(1 - imgSpring) * 40}px) scale(${imgSpring})`,
+            gap: showText ? 26 : 38,
+            zIndex: 32,
+            pointerEvents: 'none',
           }}
         >
-          <TiltedRibbon
-            text={clip.headline.toUpperCase()}
-            bg={theme.primary}
-            color={theme.textOnPrimary}
-            tilt={typeof dir.tiltDeg === 'number' ? dir.tiltDeg : -1.6}
-            fontSize={31}
-            glow={theme.glow}
-            maxWidth={940}
-          />
+          {visStickers.map((st, i) => {
+            const stStart = 1.32 + i * 0.14;
+            const localFrame = Math.max(0, Math.round((elapsed - stStart) * fps));
+            const s = elapsed >= stStart ? spring({ frame: localFrame, fps, config: { damping: 9, stiffness: 205 } }) : 0;
+            const floatY = Math.sin(elapsed * 4.0 + i * 1.4) * 6;
+            const tilt = (i % 2 === 0 ? -7 : 7) + Math.sin(elapsed * 2.7 + i) * 1.1;
+            const discSize = visibleStats.length === 0 ? 156 : 138;
+            return (
+              <div key={i} style={{ marginTop: floatY }}>
+                {renderStickerBadge(st, discSize, tilt, 0.22 + 0.78 * s, Math.min(1, s * 1.45))}
+              </div>
+            );
+          })}
         </div>
       ) : null}
 
-      {/* Right Column: Staggered Glass Stat Cards with Real Thumbs/Crests */}
-      {hasStats ? (
+      {/* PHASE 2: Centered Sleek Glassmorphic Stat Bubbles */}
+      {showBubbles && revealP > 0.08 ? (
         <div
           style={{
             position: 'absolute',
-            top: 234,
-            left: dir.layoutHint === 'split_right' ? 50 : 506,
-            width: 524,
+            top: statsTop,
+            left: 72,
+            right: 72,
             display: 'flex',
             flexDirection: 'column',
-            gap: compact ? 16 : 22,
+            gap: visibleStats.length >= 3 ? 16 : 22,
+            zIndex: 30,
           }}
         >
-          {stats.slice(0, 5).map((st, idx) => {
-            const trig = idx === 0 ? 0.12 : Math.max(0.18, (st.wordIdx / totalWords) * speechWin - 0.5);
-            if (elapsed < trig) return null;
-            const localFrame = Math.round((elapsed - trig) * fps);
-            const spCfg = idx % 3 === 0 ? { damping: 10, stiffness: 175 } : (idx % 3 === 1 ? { damping: 12, stiffness: 140 } : { damping: 9, stiffness: 190 });
-            const s = spring({ frame: localFrame, fps, config: spCfg });
-            const fromLeft = dir.layoutHint === 'split_right';
-            const cardIdle = Math.sin(elapsed * 2.4 + idx * 1.25) * 2.4;
-            const clipSeed = String(clip.id || '').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-            const cardTransform = getStatCardMotion(clipSeed + idx * 2, s, fromLeft, cardIdle);
-            const isPct = (st.suffix || '').includes('%') && typeof st.num === 'number';
-            const cntP = Math.min(1, Math.max(0, (elapsed - trig) / 0.45));
+          {visibleStats.map((st, idx) => {
+            const stStart = 1.42 + idx * 0.16;
+            if (elapsed < stStart) return null;
+            const localFrame = Math.round((elapsed - stStart) * fps);
+            const s = spring({ frame: localFrame, fps, config: { damping: 11, stiffness: 165 } });
+            const cntP = Math.min(1, Math.max(0, (elapsed - stStart) / 0.45));
             const easeP = 1 - Math.pow(1 - cntP, 3);
             const displayVal =
               typeof st.num === 'number' && !isNaN(st.num)
                 ? `${st.prefix || ''}${formatCounter(st.num * easeP, st.valueText)}${st.suffix || ''}`
                 : `${st.prefix || ''}${st.valueText}${st.suffix || ''}`;
-            const ringR = 32;
+            const cardIdle = Math.sin(elapsed * 2.4 + idx * 1.2) * 2.0;
+            const cardTransform = getStatCardMotion(clipSeed + idx * 2, s, idx % 2 === 0, cardIdle);
+            const isPct = (st.suffix || '').includes('%') && typeof st.num === 'number';
+            const ringR = 30;
             const ringCirc = 2 * Math.PI * ringR;
             const pctVal = isPct ? Math.min(100, Math.max(0, (st.num || 0) * easeP)) : 0;
 
@@ -1952,67 +1960,105 @@ const ShowcaseOverlay: React.FC<{
                 style={{
                   transform: cardTransform,
                   opacity: Math.min(1, s * 1.35),
-                  background: 'linear-gradient(135deg, rgba(15,23,42,0.76), rgba(9,14,28,0.68))',
+                  background: 'linear-gradient(135deg, rgba(15,23,42,0.84), rgba(9,14,28,0.78))',
                   backdropFilter: 'blur(22px)',
-                  borderRadius: 18,
-                  padding: stats.length <= 2 ? '26px 22px' : (compact ? '14px 18px' : '18px 20px'),
+                  borderRadius: 20,
+                  padding: visibleStats.length >= 3 ? '16px 24px' : '22px 26px',
                   border: '1px solid rgba(255,255,255,0.14)',
-                  borderLeft: `4px solid ${st.accent}`,
-                  boxShadow: '0 14px 28px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.15)',
+                  borderLeft: `4.5px solid ${st.accent}`,
+                  boxShadow: '0 14px 30px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.15)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  gap: 16,
+                  gap: 18,
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 18, minWidth: 0 }}>
-                  <StatThumb st={st} size={compact ? 62 : 70} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: 20, minWidth: 0 }}>
+                  <StatThumb st={st} size={visibleStats.length >= 3 ? 64 : 74} />
                   <div style={{ minWidth: 0 }}>
                     <div
                       style={{
-                        fontSize: displayVal.length > 10 ? 28 : compact ? 34 : 42,
-                        fontWeight: 900,
-                        lineHeight: 1.1,
-                        letterSpacing: -0.5,
-                      }}
-                    >
-                      {displayVal}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: compact ? 18 : 20,
+                        fontSize: 19,
                         fontWeight: 800,
                         color: st.accent,
-                        marginTop: 4,
-                        letterSpacing: 1.1,
+                        letterSpacing: 1.2,
                         textTransform: 'uppercase',
                       }}
                     >
                       {st.label}
                     </div>
+                    <div
+                      style={{
+                        fontSize: displayVal.length > 14 ? 30 : (visibleStats.length >= 3 ? 36 : 42),
+                        fontWeight: 900,
+                        lineHeight: 1.12,
+                        marginTop: 4,
+                        letterSpacing: -0.4,
+                      }}
+                    >
+                      {displayVal}
+                    </div>
                   </div>
                 </div>
-
                 {isPct ? (
-                  <svg width={80} height={80} style={{ flexShrink: 0 }}>
-                    <circle cx={40} cy={40} r={ringR} stroke="rgba(255,255,255,0.14)" strokeWidth={8} fill="none" />
+                  <svg width={74} height={74} style={{ flexShrink: 0 }}>
+                    <circle cx={37} cy={37} r={ringR} stroke="rgba(255,255,255,0.14)" strokeWidth={7} fill="none" />
                     <circle
-                      cx={40}
-                      cy={40}
+                      cx={37}
+                      cy={37}
                       r={ringR}
                       stroke={st.accent}
-                      strokeWidth={8}
+                      strokeWidth={7}
                       fill="none"
                       strokeLinecap="round"
                       strokeDasharray={ringCirc}
                       strokeDashoffset={ringCirc * (1 - pctVal / 100)}
-                      transform="rotate(-90 40 40)"
+                      transform="rotate(-90 37 37)"
                     />
                   </svg>
                 ) : null}
               </div>
             );
           })}
+        </div>
+      ) : null}
+
+      {/* Voice-synced Named Players strip when multiple players cited */}
+      {clip.mentionedPlayers && clip.mentionedPlayers.length >= 2 && revealP > 0.2 ? (
+        <MentionedPlayersStrip
+          players={clip.mentionedPlayers}
+          subtitle={clip.subtitle}
+          elapsed={elapsed}
+          duration={clip.duration}
+          fps={fps}
+          topPx={950}
+        />
+      ) : null}
+
+      {/* Headline Ribbon when no stat bubbles */}
+      {!showBubbles && clip.headline && revealP > 0.2 ? (
+        <div
+          style={{
+            position: 'absolute',
+            top: 905,
+            left: 58,
+            right: 58,
+            display: 'flex',
+            justifyContent: 'center',
+            opacity: Math.min(1, (revealP - 0.2) * 1.6),
+            transform: `translateY(${(1 - revealP) * 28}px)`,
+            zIndex: 28,
+          }}
+        >
+          <TiltedRibbon
+            text={clip.headline.toUpperCase()}
+            bg={theme.primary}
+            color={theme.textOnPrimary}
+            tilt={typeof dir.tiltDeg === 'number' ? dir.tiltDeg : -1.6}
+            fontSize={30}
+            glow={theme.glow}
+            maxWidth={940}
+          />
         </div>
       ) : null}
     </>
