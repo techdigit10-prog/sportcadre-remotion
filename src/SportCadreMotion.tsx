@@ -1671,6 +1671,241 @@ const getStatCardMotion = (variant: number, s: number, fromLeft: boolean, idleOf
   }
 };
 
+const VALID_FORMATIONS = new Set([
+  '4-3-3', '4-4-2', '4-2-3-1', '3-5-2', '3-4-3', '4-1-4-1', '5-3-2', '5-4-1', '4-3-1-2', '4-1-2-1-2', '3-4-2-1'
+]);
+
+const detectFormationFromText = (text: string): string | null => {
+  const re = /(?:^|[^\d])([345])\s*[-\u2013\s]\s*([1-5])\s*[-\u2013\s]\s*([1-5])(?:\s*[-\u2013\s]\s*([1-3]))?(?=[^\d]|$)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(String(text || ''))) !== null) {
+    const parts = [m[1], m[2], m[3], m[4]].filter(Boolean);
+    const key = parts.join('-');
+    if (VALID_FORMATIONS.has(key)) return key;
+  }
+  return null;
+};
+
+const StaticFormationCard: React.FC<{
+  formation: string;
+  progress: number;
+  accent: string;
+  topPx: number;
+}> = ({ formation, progress, accent, topPx }) => {
+  const rows = formation.split('-').map((n) => parseInt(n, 10)).filter((n) => n >= 1 && n <= 5);
+  // Rows are listed DEF -> MID -> ATT; draw ATT near top, DEF near bottom, GK at very bottom
+  const totalLines = rows.length + 1; // +1 for GK
+  const pitchW = 780;
+  const pitchH = 380;
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: topPx,
+        left: '50%',
+        width: pitchW,
+        height: pitchH,
+        transform: `translateX(-50%) scale(${0.92 + 0.08 * progress})`,
+        opacity: Math.min(1, progress * 1.4),
+        borderRadius: 26,
+        background: 'linear-gradient(160deg, rgba(12,42,96,0.92) 0%, rgba(6,22,56,0.94) 100%)',
+        border: `1.5px solid rgba(148,197,255,0.28)`,
+        boxShadow: `0 18px 40px rgba(0,0,0,0.48), inset 0 1px 0 rgba(255,255,255,0.12)`,
+        overflow: 'hidden',
+        zIndex: 29,
+      }}
+    >
+      {/* Crisp Pitch Markings */}
+      <svg viewBox="0 0 780 380" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.28 }}>
+        <rect x="26" y="20" width="728" height="340" rx="16" fill="none" stroke="#93C5FD" strokeWidth="2.5" />
+        <line x1="26" y1="190" x2="754" y2="190" stroke="#93C5FD" strokeWidth="2" />
+        <circle cx="390" cy="190" r="52" fill="none" stroke="#93C5FD" strokeWidth="2" />
+        <rect x="260" y="302" width="260" height="58" fill="none" stroke="#93C5FD" strokeWidth="2" />
+        <rect x="260" y="20" width="260" height="58" fill="none" stroke="#93C5FD" strokeWidth="2" />
+      </svg>
+
+      {/* Formation Pill Badge */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 16,
+          left: 20,
+          backgroundColor: accent,
+          color: '#071122',
+          padding: '6px 18px',
+          borderRadius: 999,
+          fontSize: 21,
+          fontWeight: 900,
+          letterSpacing: 1.4,
+          boxShadow: `0 4px 16px ${accent}66`,
+        }}
+      >
+        COMPO • {formation}
+      </div>
+
+      {/* Player Nodes (ATT top -> DEF -> GK bottom) */}
+      {rows.map((count, rIdx) => {
+        const revIdx = rows.length - 1 - rIdx; // ATT = 0 (top), DEF = last
+        const yPct = 19 + (revIdx / Math.max(1, totalLines - 1)) * 66;
+        const roleLbl = revIdx === 0 ? 'ATT' : revIdx === rows.length - 1 ? 'DEF' : 'MIL';
+        return Array.from({ length: count }).map((_, pIdx) => {
+          const xPct = count === 1 ? 50 : 16 + (pIdx / (count - 1)) * 68;
+          return (
+            <div
+              key={`${rIdx}-${pIdx}`}
+              style={{
+                position: 'absolute',
+                left: `${xPct}%`,
+                top: `${yPct}%`,
+                transform: 'translate(-50%, -50%)',
+                width: 44,
+                height: 44,
+                borderRadius: '50%',
+                background: 'rgba(11, 20, 38, 0.94)',
+                border: `3px solid ${revIdx === 0 ? '#FFE135' : revIdx === rows.length - 1 ? '#38BDF8' : '#22C55E'}`,
+                boxShadow: `0 0 18px ${revIdx === 0 ? 'rgba(255,225,53,0.55)' : 'rgba(56,189,248,0.45)'}`,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 11,
+                fontWeight: 900,
+                color: '#FFFFFF',
+                letterSpacing: 0.4,
+              }}
+            >
+              {roleLbl}
+            </div>
+          );
+        });
+      })}
+
+      {/* Goalkeeper Node */}
+      <div
+        style={{
+          position: 'absolute',
+          left: '50%',
+          top: '87%',
+          transform: 'translate(-50%, -50%)',
+          width: 44,
+          height: 44,
+          borderRadius: '50%',
+          background: 'rgba(11, 20, 38, 0.94)',
+          border: '3px solid #F97316',
+          boxShadow: '0 0 18px rgba(249,115,22,0.55)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: 11,
+          fontWeight: 900,
+          color: '#FFFFFF',
+        }}
+      >
+        GK
+      </div>
+    </div>
+  );
+};
+
+const AnimatedMetricChart: React.FC<{
+  elapsed: number;
+  startSec: number;
+  accent: string;
+  label: string;
+  topPx: number;
+}> = ({ elapsed, startSec, accent, label, topPx }) => {
+  const prog = Math.min(1, Math.max(0, (elapsed - startSec) / 1.1));
+  if (prog <= 0.01) return null;
+  const pts = [
+    [32, 132],
+    [138, 108],
+    [244, 118],
+    [350, 74],
+    [456, 84],
+    [562, 46],
+    [668, 56],
+    [768, 22],
+  ];
+  const visibleCount = Math.max(2, Math.round(pts.length * prog));
+  let pathD = `M ${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < visibleCount; i++) {
+    const cx = (pts[i - 1][0] + pts[i][0]) / 2;
+    pathD += ` C ${cx} ${pts[i - 1][1]}, ${cx} ${pts[i][1]}, ${pts[i][0]} ${pts[i][1]}`;
+  }
+  const last = pts[visibleCount - 1];
+  const areaD = `${pathD} L ${last[0]} 156 L ${pts[0][0]} 156 Z`;
+
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: topPx,
+        left: '50%',
+        width: 820,
+        height: 196,
+        transform: `translateX(-50%) scale(${0.94 + 0.06 * Math.min(1, prog * 2)})`,
+        opacity: Math.min(1, prog * 2.2),
+        borderRadius: 22,
+        background: 'linear-gradient(135deg, rgba(15,23,42,0.84), rgba(9,14,28,0.78))',
+        backdropFilter: 'blur(20px)',
+        border: '1px solid rgba(255,255,255,0.14)',
+        borderLeft: `4px solid ${accent}`,
+        boxShadow: '0 14px 32px rgba(0,0,0,0.44)',
+        padding: '14px 20px',
+        zIndex: 29,
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+        <span style={{ fontSize: 16, fontWeight: 800, color: accent, letterSpacing: 1.2, textTransform: 'uppercase' }}>
+          📈 {label}
+        </span>
+        <span style={{ fontSize: 14, fontWeight: 700, color: 'rgba(255,255,255,0.65)' }}>
+          DYNAMIQUE
+        </span>
+      </div>
+      <svg viewBox="0 0 800 160" style={{ width: '100%', height: 144, overflow: 'visible' }}>
+        <defs>
+          <linearGradient id="scChartGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={accent} stopOpacity="0.34" />
+            <stop offset="100%" stopColor={accent} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <line x1="20" y1="50" x2="780" y2="50" stroke="rgba(148,197,255,0.10)" strokeWidth="1" />
+        <line x1="20" y1="100" x2="780" y2="100" stroke="rgba(148,197,255,0.10)" strokeWidth="1" />
+        <path d={areaD} fill="url(#scChartGrad)" />
+        <path d={pathD} fill="none" stroke={accent} strokeWidth="4.5" strokeLinecap="round" style={{ filter: `drop-shadow(0 0 10px ${accent})` }} />
+        <circle cx={last[0]} cy={last[1]} r="8" fill="#FFE135" style={{ filter: 'drop-shadow(0 0 12px #FFE135)' }} />
+      </svg>
+    </div>
+  );
+};
+
+const extractQuickNumbers = (text: string): MotionStat[] => {
+  const out: MotionStat[] = [];
+  const seen = new Set<string>();
+  const re = /(\d{1,3}(?:[\s\u00a0]\d{3})+|\d+(?:[.,]\d+)?)\s*(%|€|millions?\s*d['’]euros?|millions?|points?|buts?|passes?|matchs?|victoires?|ans?)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(String(text || ''))) !== null && out.length < 2) {
+    const rawNum = m[1].trim();
+    const unit = m[2].trim();
+    const key = `${rawNum} ${unit}`.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const numParsed = parseFloat(rawNum.replace(/[\s\u00a0]/g, '').replace(',', '.'));
+    out.push({
+      label: /€|million/i.test(unit) ? 'FINANCE' : /point/i.test(unit) ? 'CLASSEMENT' : /but/i.test(unit) ? 'BUTS' : /%/.test(unit) ? 'RATIO' : 'CHIFFRE CLÉ',
+      valueText: `${rawNum} ${unit}`,
+      num: isNaN(numParsed) ? undefined : numParsed,
+      suffix: unit.startsWith('%') ? '%' : '',
+      accent: /€|million/i.test(unit) ? '#22C55E' : /point/i.test(unit) ? '#38BDF8' : '#FFE135',
+      wordIdx: 0,
+      thumbKind: 'icon',
+      thumbText: /€|million/i.test(unit) ? '€' : /point/i.test(unit) ? 'PTS' : '#',
+    });
+  }
+  return out;
+};
+
 const ShowcaseOverlay: React.FC<{
   stats: MotionStat[];
   clip: ClipPayload;
@@ -1680,7 +1915,7 @@ const ShowcaseOverlay: React.FC<{
   speechWin: number;
   theme: ReturnType<typeof getTheme>;
   sheenPos: number;
-}> = ({ clip, fps, elapsed, totalWords, speechWin, theme, sheenPos }) => {
+}> = ({ stats, clip, fps, elapsed, totalWords, speechWin, theme, sheenPos }) => {
   const imgSpring = spring({ frame: Math.round(elapsed * fps), fps, config: { damping: 13, stiffness: 135 } });
   const dir: ClipDirection = clip.direction || {};
   const stickerMode = clip.stickerMode || 'auto';
@@ -1688,7 +1923,7 @@ const ShowcaseOverlay: React.FC<{
   const clipSeed = String(clip.id || '').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const isCta = clip.role === 'cta';
 
-  // Keep CTA card clean: hero logo/image stays crisp without being covered by blueprint stickers
+  // Keep CTA card clean and uncovered
   if (isCta) {
     return (
       <div
@@ -1728,12 +1963,56 @@ const ShowcaseOverlay: React.FC<{
     : [fallbackPool[clipSeed % fallbackPool.length], fallbackPool[(clipSeed + 1) % fallbackPool.length]];
   const showStickers = stickerMode !== 'off';
 
-  // v21 2-Phase Hero Spotlight -> Blueprint Voice-Synced Sticker Stream
-  // Phase 1 (0.00s -> 1.05s): Hero image/video displayed prominently front-and-center.
-  // Transition (1.05s -> 1.45s): Hero smoothly blurs & blends into royal-blue tactical blueprint grid.
-  // Phase 2 (1.15s -> end): Voice-synced glowing circular stickers replace stat bubbles, firing on each cited word!
-  const canReveal = clip.duration >= 1.6 && showStickers;
-  const revealRaw = canReveal ? Math.min(1, Math.max(0, (elapsed - 1.05) / 0.40)) : (showStickers ? 1 : 0);
+  // Detect static tactical formation (4-3-3, 4-4-2, 4-2-3-1, 3-5-2, etc.)
+  const detectedFormation = detectFormationFromText(clip.subtitle || '');
+
+  // Numeric stats & KPIs (from Gemini/parser or quick auto-extraction from subtitle)
+  const realNumericStats = (stats || []).filter(
+    (s) => typeof s.num === 'number' || /\d/.test(String(s.valueText || ''))
+  );
+  const kpiStats = realNumericStats.length > 0 ? realNumericStats.slice(0, 2) : extractQuickNumbers(clip.subtitle || '');
+  const hasKpis = kpiStats.length > 0 && stickerMode !== 'only';
+
+  // Chart auto-trigger for rankings, points, euros, millions, records, progression
+  const wantsChart =
+    !detectedFormation &&
+    stickerMode !== 'only' &&
+    /(?:classement|points?|avance|€|euros?|millions?|progression|record|domination|stat\w*|%)/i.test(clip.subtitle || '');
+
+  // Voice-synced Club / Player Mention Bubbles (logo/photo + name)
+  const entityItems: { name: string; kind: 'club' | 'player'; thumbDataUrl?: string; wordIdx: number; accent: string }[] = [];
+  const seenEnt = new Set<string>();
+  for (const s of (stats || [])) {
+    const isEntity = Boolean(s.thumbDataUrl) || /acteur|joueur|club|[ée]quipe|entra[îi]neur|coach|mise\s+en\s+avant/i.test(s.label || '');
+    const nm = String(s.valueText || '').trim();
+    if (isEntity && nm && !/^\d/.test(nm) && nm.length <= 26 && !seenEnt.has(nm.toLowerCase())) {
+      seenEnt.add(nm.toLowerCase());
+      const isClub = /fc|real|psg|bar[çc]a|madrid|city|arsenal|bayern|juve|milan|inter|chelsea|liverpool|club|[ée]quipe|lazio|monaco|om|ol|dortmund/i.test(`${nm} ${s.label}`);
+      entityItems.push({
+        name: nm,
+        kind: isClub ? 'club' : 'player',
+        thumbDataUrl: s.thumbDataUrl,
+        wordIdx: s.wordIdx || 0,
+        accent: s.accent || (isClub ? '#38BDF8' : '#FFE135'),
+      });
+    }
+  }
+  for (const mp of (clip.mentionedPlayers || [])) {
+    const nm = String(mp.name || '').trim();
+    if (nm && !seenEnt.has(nm.toLowerCase())) {
+      seenEnt.add(nm.toLowerCase());
+      entityItems.push({
+        name: nm,
+        kind: 'player',
+        wordIdx: mp.wordIdx || 0,
+        accent: mp.status === 'ABSENT' ? '#F97316' : '#38BDF8',
+      });
+    }
+  }
+
+  // v22 2-Phase Hero Spotlight -> Blueprint + Voice-Synced Stickers + Stats + Formation + Chart + Entity Bubbles
+  const canReveal = clip.duration >= 1.6;
+  const revealRaw = canReveal ? Math.min(1, Math.max(0, (elapsed - 1.05) / 0.40)) : 1;
   const revealP = revealRaw * revealRaw * (3 - 2 * revealRaw);
 
   const heroBgOpacity = 1 - revealP * 0.84;
@@ -1745,7 +2024,7 @@ const ShowcaseOverlay: React.FC<{
   const heroFrameRadius = interpolate(revealP, [0, 1], [34, 0]);
   const heroBorderAlpha = Math.max(0, 1 - revealP * 1.4);
 
-  // Compute exact voice-synced trigger time for each sticker
+  // Voice-synced sticker timing
   const timedStickers = allStickers.map((st, idx) => {
     const rawTrig = (st.wordIdx / Math.max(1, totalWords)) * speechWin - 0.10;
     const minTrig = canReveal ? 1.16 : 0.12;
@@ -1753,19 +2032,15 @@ const ShowcaseOverlay: React.FC<{
     return { ...st, trig, idx };
   }).sort((a, b) => a.trig - b.trig);
 
-  // Determine the currently active sticker(s) synchronized to voice-off
   const activeList: typeof timedStickers = [];
   if (showStickers && revealP > 0.06) {
     let activeIdx = -1;
     for (let i = 0; i < timedStickers.length; i++) {
       if (elapsed >= timedStickers[i].trig) activeIdx = i;
     }
-    if (activeIdx === -1 && timedStickers.length > 0 && elapsed >= 1.16) {
-      activeIdx = 0;
-    }
+    if (activeIdx === -1 && timedStickers.length > 0 && elapsed >= 1.16) activeIdx = 0;
     if (activeIdx >= 0) {
       const cur = timedStickers[activeIdx];
-      // If previous sticker fired within 1.4s, pair them cleanly side-by-side (max 2)
       if (activeIdx > 0 && cur.trig - timedStickers[activeIdx - 1].trig < 1.45 && elapsed - timedStickers[activeIdx - 1].trig < 2.8) {
         activeList.push(timedStickers[activeIdx - 1], cur);
       } else {
@@ -1774,6 +2049,15 @@ const ShowcaseOverlay: React.FC<{
     }
   }
 
+  // Dynamic vertical layout so nothing overlaps!
+  const hasLowerModule = Boolean(detectedFormation || hasKpis || wantsChart);
+  const stickersTop = hasLowerModule ? 256 : 455;
+  const discBase = hasLowerModule ? (activeList.length === 1 ? 132 : 118) : (activeList.length === 1 ? 184 : 158);
+  const kpiTop = 430;
+  const formationTop = hasKpis ? 565 : 435;
+  const chartTop = hasKpis ? 610 : 455;
+  const entityTop = 875;
+
   const renderStickerBadge = (
     st: { emoji: string; label: string; color: string },
     size: number,
@@ -1781,13 +2065,7 @@ const ShowcaseOverlay: React.FC<{
     scaleVal: number,
     opacityVal: number
   ) => (
-    <div
-      style={{
-        transform: `rotate(${tiltDeg}deg) scale(${scaleVal})`,
-        opacity: opacityVal,
-        pointerEvents: 'none',
-      }}
-    >
+    <div style={{ transform: `rotate(${tiltDeg}deg) scale(${scaleVal})`, opacity: opacityVal, pointerEvents: 'none' }}>
       {showText ? (
         <div
           style={{
@@ -1795,20 +2073,20 @@ const ShowcaseOverlay: React.FC<{
             backdropFilter: 'blur(18px)',
             border: `3px solid ${st.color}`,
             borderRadius: 999,
-            padding: '16px 34px',
+            padding: '12px 26px',
             display: 'flex',
             alignItems: 'center',
-            gap: 14,
-            fontSize: 34,
+            gap: 12,
+            fontSize: 28,
             fontWeight: 900,
             letterSpacing: 1.2,
             color: '#FFFFFF',
             textTransform: 'uppercase',
             whiteSpace: 'nowrap',
-            boxShadow: `0 0 32px ${st.color}88, 0 16px 32px rgba(0,0,0,0.50)`,
+            boxShadow: `0 0 28px ${st.color}88, 0 14px 28px rgba(0,0,0,0.48)`,
           }}
         >
-          <span style={{ fontSize: 38 }}>{st.emoji}</span>
+          <span style={{ fontSize: 32 }}>{st.emoji}</span>
           <span>{st.label}</span>
         </div>
       ) : (
@@ -1819,18 +2097,26 @@ const ShowcaseOverlay: React.FC<{
             borderRadius: '50%',
             backgroundColor: 'rgba(11, 20, 38, 0.92)',
             backdropFilter: 'blur(18px)',
-            border: `4px solid ${st.color}`,
+            border: `3.5px solid ${st.color}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            boxShadow: `0 0 38px ${st.color}99, 0 18px 36px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.24)`,
+            boxShadow: `0 0 34px ${st.color}88, 0 16px 32px rgba(0,0,0,0.52), inset 0 1px 0 rgba(255,255,255,0.22)`,
           }}
         >
-          <span style={{ fontSize: Math.round(size * 0.52), lineHeight: 1 }}>{st.emoji}</span>
+          <span style={{ fontSize: Math.round(size * 0.50), lineHeight: 1 }}>{st.emoji}</span>
         </div>
       )}
     </div>
   );
+
+  // Pick up to 2 voice-synced club/player mention bubbles
+  const visibleEntities = entityItems
+    .filter((ent) => {
+      const trig = Math.max(1.22, (ent.wordIdx / Math.max(1, totalWords)) * speechWin - 0.15);
+      return elapsed >= trig;
+    })
+    .slice(-2);
 
   return (
     <>
@@ -1917,7 +2203,6 @@ const ShowcaseOverlay: React.FC<{
             }}
           />
         ) : null}
-        {/* Single entityName badge (Phase 1 only, never duplicated) */}
         {clip.entityName && heroBorderAlpha > 0.04 ? (
           <div
             style={{
@@ -1940,32 +2225,165 @@ const ShowcaseOverlay: React.FC<{
         ) : null}
       </div>
 
-      {/* PHASE 2: Dynamic Voice-Synced Glowing Circular Stickers (replacing bubbles) */}
+      {/* PHASE 2A: Voice-Synced Glowing Circular Stickers */}
       {activeList.length > 0 ? (
         <div
           style={{
             position: 'absolute',
-            top: 470,
+            top: stickersTop,
             left: 56,
             right: 56,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: showText ? 28 : 44,
-            zIndex: 32,
+            gap: showText ? 24 : 38,
+            zIndex: 33,
             pointerEvents: 'none',
           }}
         >
           {activeList.map((st, posIdx) => {
             const age = Math.max(0, elapsed - st.trig);
-            const localFrame = Math.round(age * fps);
-            const popS = spring({ frame: localFrame, fps, config: { damping: 9, stiffness: 210 } });
-            const floatY = Math.sin(elapsed * 4.2 + st.idx * 1.4) * 7;
-            const tilt = (st.idx % 2 === 0 ? -7 : 7) + Math.sin(elapsed * 2.8 + st.idx) * 1.2;
-            const discSize = activeList.length === 1 ? 186 : 160;
+            const popS = spring({ frame: Math.round(age * fps), fps, config: { damping: 9, stiffness: 210 } });
+            const floatY = Math.sin(elapsed * 4.2 + st.idx * 1.4) * 6;
+            const tilt = (st.idx % 2 === 0 ? -7 : 7) + Math.sin(elapsed * 2.8 + st.idx) * 1.1;
             return (
               <div key={`${st.idx}-${posIdx}`} style={{ marginTop: floatY }}>
-                {renderStickerBadge(st, discSize, tilt, 0.20 + 0.80 * popS, Math.min(1, popS * 1.5))}
+                {renderStickerBadge(st, discBase, tilt, 0.22 + 0.78 * popS, Math.min(1, popS * 1.5))}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {/* PHASE 2B: Sleek KPI Numbers / Stats Cards */}
+      {hasKpis && revealP > 0.1 ? (
+        <div
+          style={{
+            position: 'absolute',
+            top: kpiTop,
+            left: 72,
+            right: 72,
+            display: 'grid',
+            gridTemplateColumns: kpiStats.length === 1 ? '1fr' : '1fr 1fr',
+            gap: 18,
+            zIndex: 30,
+          }}
+        >
+          {kpiStats.map((st, idx) => {
+            const trig = 1.24 + idx * 0.16;
+            if (elapsed < trig) return <div key={idx} />;
+            const s = spring({ frame: Math.round((elapsed - trig) * fps), fps, config: { damping: 11, stiffness: 170 } });
+            const cntP = Math.min(1, Math.max(0, (elapsed - trig) / 0.50));
+            const easeP = 1 - Math.pow(1 - cntP, 3);
+            const displayVal =
+              typeof st.num === 'number' && !isNaN(st.num) && !/^\d[\d\s]*\s/.test(st.valueText)
+                ? `${st.prefix || ''}${formatCounter(st.num * easeP, st.valueText)}${st.suffix || ''}`
+                : `${st.prefix || ''}${st.valueText}`;
+            const accent = st.accent || '#FFE135';
+            return (
+              <div
+                key={idx}
+                style={{
+                  transform: `translateY(${(1 - s) * 26}px) scale(${0.92 + 0.08 * s})`,
+                  opacity: Math.min(1, s * 1.4),
+                  background: 'linear-gradient(135deg, rgba(15,23,42,0.88), rgba(9,14,28,0.82))',
+                  backdropFilter: 'blur(20px)',
+                  borderRadius: 20,
+                  padding: '16px 22px',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  borderLeft: `4.5px solid ${accent}`,
+                  boxShadow: '0 14px 30px rgba(0,0,0,0.44)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'center',
+                }}
+              >
+                <div style={{ fontSize: 16, fontWeight: 800, color: accent, letterSpacing: 1.2, textTransform: 'uppercase' }}>
+                  {st.label}
+                </div>
+                <div style={{ fontSize: displayVal.length > 12 ? 30 : 38, fontWeight: 900, marginTop: 4, lineHeight: 1.1 }}>
+                  {displayVal}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {/* PHASE 2C: Static Tactical Formation Diagram (4-3-3, 4-4-2, 4-2-3-1, etc.) */}
+      {detectedFormation && revealP > 0.15 ? (
+        <StaticFormationCard
+          formation={detectedFormation}
+          progress={spring({ frame: Math.max(0, Math.round((elapsed - 1.28) * fps)), fps, config: { damping: 12, stiffness: 150 } })}
+          accent={theme.primary}
+          topPx={formationTop}
+        />
+      ) : null}
+
+      {/* PHASE 2D: Animated Glassmorphic Chart / Curve */}
+      {wantsChart && revealP > 0.15 ? (
+        <AnimatedMetricChart
+          elapsed={elapsed}
+          startSec={1.30}
+          accent={/€|million/i.test(clip.subtitle || '') ? '#22C55E' : '#38BDF8'}
+          label={/€|million/i.test(clip.subtitle || '') ? 'PROJECTION FINANCIÈRE' : 'COURBE & CLASSEMENT'}
+          topPx={chartTop}
+        />
+      ) : null}
+
+      {/* PHASE 2E: Voice-Synced Club / Player Bubbles (Logo / Photo + Name) */}
+      {visibleEntities.length > 0 && revealP > 0.12 ? (
+        <div
+          style={{
+            position: 'absolute',
+            top: entityTop,
+            left: 56,
+            right: 56,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 20,
+            zIndex: 34,
+          }}
+        >
+          {visibleEntities.map((ent, idx) => {
+            const trig = Math.max(1.22, (ent.wordIdx / Math.max(1, totalWords)) * speechWin - 0.15);
+            const s = spring({ frame: Math.max(0, Math.round((elapsed - trig) * fps)), fps, config: { damping: 10, stiffness: 190 } });
+            const fakeStat: MotionStat = {
+              label: ent.kind === 'club' ? 'CLUB' : 'JOUEUR',
+              valueText: ent.name,
+              accent: ent.accent,
+              wordIdx: ent.wordIdx,
+              thumbDataUrl: ent.thumbDataUrl,
+              thumbKind: ent.kind === 'club' ? 'crest' : 'player',
+            };
+            return (
+              <div
+                key={`${ent.name}-${idx}`}
+                style={{
+                  transform: `translateY(${(1 - s) * 24}px) scale(${0.86 + 0.14 * s})`,
+                  opacity: Math.min(1, s * 1.45),
+                  background: 'linear-gradient(135deg, rgba(15,23,42,0.92), rgba(9,14,28,0.88))',
+                  backdropFilter: 'blur(20px)',
+                  borderRadius: 999,
+                  padding: '8px 24px 8px 10px',
+                  border: `1.5px solid ${ent.accent}`,
+                  boxShadow: `0 12px 28px rgba(0,0,0,0.48), 0 0 18px ${ent.accent}44`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 14,
+                  maxWidth: 460,
+                }}
+              >
+                <StatThumb st={fakeStat} size={52} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: ent.accent, letterSpacing: 1, textTransform: 'uppercase' }}>
+                    {ent.kind === 'club' ? 'CLUB CITÉ' : 'JOUEUR CITÉ'}
+                  </div>
+                  <div style={{ fontSize: 22, fontWeight: 900, color: '#FFFFFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {ent.name}
+                  </div>
+                </div>
               </div>
             );
           })}
