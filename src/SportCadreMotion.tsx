@@ -1979,14 +1979,30 @@ const ShowcaseOverlay: React.FC<{
     stickerMode !== 'only' &&
     /(?:classement|points?|avance|€|euros?|millions?|progression|record|domination|stat\w*|%)/i.test(clip.subtitle || '');
 
-  // Voice-synced Club / Player Mention Bubbles (logo/photo + name)
+  // Voice-synced Club / Player Mention Bubbles (filtered + canonical alias dedup)
+  const ENTITY_STOPWORDS = new Set([
+    'milieu', 'défenseur', 'defenseur', 'attaquant', 'gardien', 'ailier', 'buteur',
+    'coach', 'entraîneur', 'entraineur', 'président', 'president', 'équipe', 'equipe',
+    'club', 'joueur', 'capitaine', 'pilier', 'leader', 'titre', 'coupe', 'saison',
+    'fin', 'avis', 'projet', 'match', 'contrat', 'accord', 'offre', 'prix', 'record',
+  ]);
+  const canonEntityKey = (raw: string): string => {
+    const t = raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9\s]/g, '').trim();
+    if (/^(?:fc\s+)?barcelon[ae]|^barca/.test(t)) return 'fc_barcelone';
+    if (/^(?:real\s+)?madrid|^real$/.test(t)) return 'real_madrid';
+    if (/^(?:paris\s+saint\s+germain|psg)/.test(t)) return 'psg';
+    if (/^(?:manchester\s+)?city/.test(t)) return 'man_city';
+    return t;
+  };
   const entityItems: { name: string; kind: 'club' | 'player'; thumbDataUrl?: string; wordIdx: number; accent: string }[] = [];
   const seenEnt = new Set<string>();
   for (const s of (stats || [])) {
     const isEntity = Boolean(s.thumbDataUrl) || /acteur|joueur|club|[ée]quipe|entra[îi]neur|coach|mise\s+en\s+avant/i.test(s.label || '');
     const nm = String(s.valueText || '').trim();
-    if (isEntity && nm && !/^\d/.test(nm) && nm.length <= 26 && !seenEnt.has(nm.toLowerCase())) {
-      seenEnt.add(nm.toLowerCase());
+    const nmLow = nm.toLowerCase();
+    const ck = canonEntityKey(nm);
+    if (isEntity && nm && !/^\d/.test(nm) && nm.length <= 26 && !ENTITY_STOPWORDS.has(nmLow) && !seenEnt.has(ck)) {
+      seenEnt.add(ck);
       const isClub = /fc|real|psg|bar[çc]a|madrid|city|arsenal|bayern|juve|milan|inter|chelsea|liverpool|club|[ée]quipe|lazio|monaco|om|ol|dortmund/i.test(`${nm} ${s.label}`);
       entityItems.push({
         name: nm,
@@ -1999,8 +2015,10 @@ const ShowcaseOverlay: React.FC<{
   }
   for (const mp of (clip.mentionedPlayers || [])) {
     const nm = String(mp.name || '').trim();
-    if (nm && !seenEnt.has(nm.toLowerCase())) {
-      seenEnt.add(nm.toLowerCase());
+    const nmLow = nm.toLowerCase();
+    const ck = canonEntityKey(nm);
+    if (nm && !ENTITY_STOPWORDS.has(nmLow) && !seenEnt.has(ck)) {
+      seenEnt.add(ck);
       entityItems.push({
         name: nm,
         kind: 'player',
@@ -2041,7 +2059,7 @@ const ShowcaseOverlay: React.FC<{
     if (activeIdx === -1 && timedStickers.length > 0 && elapsed >= 1.16) activeIdx = 0;
     if (activeIdx >= 0) {
       const cur = timedStickers[activeIdx];
-      if (activeIdx > 0 && cur.trig - timedStickers[activeIdx - 1].trig < 1.45 && elapsed - timedStickers[activeIdx - 1].trig < 2.8) {
+      if (activeIdx > 0 && cur.label !== timedStickers[activeIdx - 1].label && cur.emoji !== timedStickers[activeIdx - 1].emoji && cur.trig - timedStickers[activeIdx - 1].trig < 1.45 && elapsed - timedStickers[activeIdx - 1].trig < 2.8) {
         activeList.push(timedStickers[activeIdx - 1], cur);
       } else {
         activeList.push(cur);
@@ -2126,7 +2144,7 @@ const ShowcaseOverlay: React.FC<{
           style={{
             position: 'absolute',
             inset: 0,
-            opacity: revealP * 0.92,
+            opacity: revealP * 0.97,
             background: 'radial-gradient(circle at 50% 36%, #0F2D6B 0%, #091A3E 54%, #050D1E 100%)',
             pointerEvents: 'none',
             zIndex: 8,
@@ -2275,10 +2293,11 @@ const ShowcaseOverlay: React.FC<{
             const s = spring({ frame: Math.round((elapsed - trig) * fps), fps, config: { damping: 11, stiffness: 170 } });
             const cntP = Math.min(1, Math.max(0, (elapsed - trig) / 0.50));
             const easeP = 1 - Math.pow(1 - cntP, 3);
+            const needsEuro = /montant|finance|salaire|prix|budget|clause|revenu/i.test(`${st.label} ${clip.subtitle || ''}`) && !/€|\$|£/.test(`${st.valueText}${st.suffix || ''}`) && /^\d/.test(String(st.valueText || '').trim()) && /€|euro/i.test(clip.subtitle || '');
             const displayVal =
               typeof st.num === 'number' && !isNaN(st.num) && !/^\d[\d\s]*\s/.test(st.valueText)
-                ? `${st.prefix || ''}${formatCounter(st.num * easeP, st.valueText)}${st.suffix || ''}`
-                : `${st.prefix || ''}${st.valueText}`;
+                ? `${st.prefix || ''}${formatCounter(st.num * easeP, st.valueText)}${st.suffix || (needsEuro ? ' €' : '')}`
+                : `${st.prefix || ''}${st.valueText}${needsEuro ? ' €' : ''}`;
             const accent = st.accent || '#FFE135';
             return (
               <div
