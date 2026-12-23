@@ -414,6 +414,57 @@ const CyclingPhoto: React.FC<{
   );
 };
 
+
+const AnimatedCurveGraph: React.FC<{
+  elapsed: number;
+  duration: number;
+  accent?: string;
+}> = ({ elapsed, duration, accent = '#38bdf8' }) => {
+  const pts = [0.22, 0.42, 0.36, 0.64, 0.58, 0.86, 0.78, 0.96];
+  const progress = Math.min(1, Math.max(0.05, elapsed / Math.max(1.2, duration * 0.45)));
+  const w = 860;
+  const h = 150;
+  const path = pts
+    .map((v, i) => {
+      const x = (i / (pts.length - 1)) * w;
+      const y = h - v * h;
+      return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+    })
+    .join(' ');
+  const totalLen = 1200;
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: 90,
+        right: 90,
+        top: 1265,
+        padding: '16px 20px',
+        borderRadius: 20,
+        backgroundColor: 'rgba(15, 23, 42, 0.62)',
+        border: '1px solid rgba(148, 163, 184, 0.30)',
+        backdropFilter: 'blur(16px)',
+        pointerEvents: 'none',
+        zIndex: 45,
+      }}
+    >
+      <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`}>
+        <path
+          d={path}
+          fill="none"
+          stroke={accent}
+          strokeWidth={5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={totalLen}
+          strokeDashoffset={totalLen * (1 - progress)}
+          style={{ filter: `drop-shadow(0 0 10px ${accent})` }}
+        />
+      </svg>
+    </div>
+  );
+};
+
 const MotionStickers: React.FC<{
   stickers: { emoji: string; label: string; color: string; wordIdx: number }[];
   subtitle: string;
