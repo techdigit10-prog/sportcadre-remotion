@@ -402,6 +402,7 @@ const MotionStickers: React.FC<{
   const floatY = Math.sin(elapsed * 5.2 + active.idx) * 6;
   const isLeft = active.idx % 2 === 0;
   const tilt = (isLeft ? -7 : 7) + Math.sin(elapsed * 3.1) * 1.1;
+  const showText = false;
   return (
     <div
       style={{
@@ -415,22 +416,47 @@ const MotionStickers: React.FC<{
         pointerEvents: 'none',
       }}
     >
-      <div
-        style={{
-          backgroundColor: 'rgba(15, 23, 42, 0.78)',
-          backdropFilter: 'blur(18px)',
-          border: `1.5px solid ${active.color}`,
-          borderRadius: 999,
-          width: 78,
-          height: 78,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          boxShadow: `0 12px 26px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.18)`,
-        }}
-      >
-        <span style={{ fontSize: 40, lineHeight: 1 }}>{active.emoji}</span>
-      </div>
+      {showText ? (
+        <div
+          style={{
+            backgroundColor: 'rgba(15, 23, 42, 0.84)',
+            backdropFilter: 'blur(18px)',
+            border: `1.5px solid ${active.color}`,
+            borderRadius: 999,
+            padding: '10px 22px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            fontSize: 28,
+            fontWeight: 800,
+            letterSpacing: 1.2,
+            color: '#FFFFFF',
+            textTransform: 'uppercase',
+            whiteSpace: 'nowrap',
+            boxShadow: `0 12px 26px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.18)`,
+          }}
+        >
+          <span style={{ fontSize: 30 }}>{active.emoji}</span>
+          <span>{active.label}</span>
+        </div>
+      ) : (
+        <div
+          style={{
+            backgroundColor: 'rgba(15, 23, 42, 0.78)',
+            backdropFilter: 'blur(18px)',
+            border: `1.5px solid ${active.color}`,
+            borderRadius: 999,
+            width: 78,
+            height: 78,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxShadow: `0 12px 26px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.18)`,
+          }}
+        >
+          <span style={{ fontSize: 40, lineHeight: 1 }}>{active.emoji}</span>
+        </div>
+      )}
     </div>
   );
 };
