@@ -414,57 +414,6 @@ const CyclingPhoto: React.FC<{
   );
 };
 
-
-const AnimatedCurveGraph: React.FC<{
-  elapsed: number;
-  duration: number;
-  accent?: string;
-}> = ({ elapsed, duration, accent = '#38bdf8' }) => {
-  const pts = [0.22, 0.42, 0.36, 0.64, 0.58, 0.86, 0.78, 0.96];
-  const progress = Math.min(1, Math.max(0.05, elapsed / Math.max(1.2, duration * 0.45)));
-  const w = 860;
-  const h = 150;
-  const path = pts
-    .map((v, i) => {
-      const x = (i / (pts.length - 1)) * w;
-      const y = h - v * h;
-      return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
-    })
-    .join(' ');
-  const totalLen = 1200;
-  return (
-    <div
-      style={{
-        position: 'absolute',
-        left: 90,
-        right: 90,
-        top: 1265,
-        padding: '16px 20px',
-        borderRadius: 20,
-        backgroundColor: 'rgba(15, 23, 42, 0.62)',
-        border: '1px solid rgba(148, 163, 184, 0.30)',
-        backdropFilter: 'blur(16px)',
-        pointerEvents: 'none',
-        zIndex: 45,
-      }}
-    >
-      <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`}>
-        <path
-          d={path}
-          fill="none"
-          stroke={accent}
-          strokeWidth={5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeDasharray={totalLen}
-          strokeDashoffset={totalLen * (1 - progress)}
-          style={{ filter: `drop-shadow(0 0 10px ${accent})` }}
-        />
-      </svg>
-    </div>
-  );
-};
-
 const MotionStickers: React.FC<{
   stickers: { emoji: string; label: string; color: string; wordIdx: number }[];
   subtitle: string;
@@ -1731,38 +1680,63 @@ const ShowcaseOverlay: React.FC<{
   speechWin: number;
   theme: ReturnType<typeof getTheme>;
   sheenPos: number;
-}> = ({ stats, clip, fps, elapsed, totalWords, speechWin, theme, sheenPos }) => {
-  const hasStats = stats.length > 0;
+}> = ({ clip, fps, elapsed, totalWords, speechWin, theme, sheenPos }) => {
   const imgSpring = spring({ frame: Math.round(elapsed * fps), fps, config: { damping: 13, stiffness: 135 } });
   const dir: ClipDirection = clip.direction || {};
   const stickerMode = clip.stickerMode || 'auto';
   const showText = Boolean(clip.stickerShowText);
   const clipSeed = String(clip.id || '').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+  const isCta = clip.role === 'cta';
 
-  // Fallback contextual stickers so every card can display glowing circular stickers (v19 blueprint style)
+  // Keep CTA card clean: hero logo/image stays crisp without being covered by blueprint stickers
+  if (isCta) {
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          top: 230,
+          left: '50%',
+          width: 780,
+          height: 760,
+          borderRadius: 34,
+          overflow: 'hidden',
+          border: `3px solid ${theme.primary}`,
+          boxShadow: `0 28px 60px rgba(0,0,0,0.78), 0 0 36px ${theme.glow}`,
+          transform: `translateX(-50%) scale(${0.94 + 0.06 * imgSpring})`,
+          backgroundColor: '#0B1220',
+          zIndex: 20,
+        }}
+      >
+        <CyclingPhoto
+          photos={[clip.imageDataUrl || '', ...(clip.extraImageDataUrls || [])]}
+          elapsed={elapsed}
+          duration={clip.duration}
+          cameraTransform={getCameraTransform(dir.cameraMove, Math.min(1, elapsed / Math.max(0.5, clip.duration)))}
+        />
+      </div>
+    );
+  }
+
+  // Fallback contextual stickers only if subtitle genuinely yielded zero rules
   const fallbackPool = [
     { emoji: '🔥', label: 'ACTU', color: '#F97316', wordIdx: 0 },
-    { emoji: '✨', label: 'FOCUS', color: '#FACC15', wordIdx: 0 },
-    { emoji: '⚡', label: 'IMPACT', color: '#38BDF8', wordIdx: 0 },
-    { emoji: '⚽', label: 'FOOT', color: '#22C55E', wordIdx: 0 },
+    { emoji: '⚡', label: 'FOCUS', color: '#38BDF8', wordIdx: Math.max(1, Math.floor(totalWords * 0.45)) },
+    { emoji: '⚽', label: 'FOOT', color: '#22C55E', wordIdx: Math.max(2, Math.floor(totalWords * 0.78)) },
   ];
-  const rawStickers = (clip.stickers && clip.stickers.length > 0)
+  const allStickers = (clip.stickers && clip.stickers.length > 0)
     ? clip.stickers
     : [fallbackPool[clipSeed % fallbackPool.length], fallbackPool[(clipSeed + 1) % fallbackPool.length]];
   const showStickers = stickerMode !== 'off';
-  const showBubbles = hasStats && stickerMode !== 'only';
-  const visStickers = rawStickers.slice(0, showBubbles ? 2 : 3);
 
-  // v19 2-Phase Reveal:
-  // Phase 1 (0.00s -> 1.15s): Hero image/video displayed prominently front-and-center.
-  // Transition (1.15s -> 1.65s): Hero smoothly blurs & blends into the royal-blue tactical blueprint background.
-  // Phase 2 (1.35s -> end): Glowing circular stickers + sleek glassmorphic stat bubbles reveal cleanly.
-  const canReveal = clip.duration >= 1.8 && (showStickers || showBubbles);
-  const revealRaw = canReveal ? Math.min(1, Math.max(0, (elapsed - 1.15) / 0.50)) : (showStickers || showBubbles ? 1 : 0);
-  const revealP = revealRaw * revealRaw * (3 - 2 * revealRaw); // smoothstep
+  // v21 2-Phase Hero Spotlight -> Blueprint Voice-Synced Sticker Stream
+  // Phase 1 (0.00s -> 1.05s): Hero image/video displayed prominently front-and-center.
+  // Transition (1.05s -> 1.45s): Hero smoothly blurs & blends into royal-blue tactical blueprint grid.
+  // Phase 2 (1.15s -> end): Voice-synced glowing circular stickers replace stat bubbles, firing on each cited word!
+  const canReveal = clip.duration >= 1.6 && showStickers;
+  const revealRaw = canReveal ? Math.min(1, Math.max(0, (elapsed - 1.05) / 0.40)) : (showStickers ? 1 : 0);
+  const revealP = revealRaw * revealRaw * (3 - 2 * revealRaw);
 
-  // Keep hero media blended into the background during Phase 2
-  const heroBgOpacity = 1 - revealP * 0.84; // 1.0 -> 0.16 subtle backdrop imprint
+  const heroBgOpacity = 1 - revealP * 0.84;
   const heroScale = (0.94 + 0.06 * imgSpring) * (1 + revealP * 0.10);
   const heroBlur = revealP * 14;
   const heroFrameW = interpolate(revealP, [0, 1], [840, 1080]);
@@ -1771,9 +1745,34 @@ const ShowcaseOverlay: React.FC<{
   const heroFrameRadius = interpolate(revealP, [0, 1], [34, 0]);
   const heroBorderAlpha = Math.max(0, 1 - revealP * 1.4);
 
-  const visibleStats = showBubbles ? stats.slice(0, 3) : [];
-  const stickersTop = visibleStats.length === 0 ? 450 : (visibleStats.length === 1 ? 390 : (visibleStats.length === 2 ? 320 : 275));
-  const statsTop = visibleStats.length === 1 ? 610 : (visibleStats.length === 2 ? 525 : 465);
+  // Compute exact voice-synced trigger time for each sticker
+  const timedStickers = allStickers.map((st, idx) => {
+    const rawTrig = (st.wordIdx / Math.max(1, totalWords)) * speechWin - 0.10;
+    const minTrig = canReveal ? 1.16 : 0.12;
+    const trig = Math.max(minTrig, Math.min(Math.max(minTrig, clip.duration - 0.65), rawTrig));
+    return { ...st, trig, idx };
+  }).sort((a, b) => a.trig - b.trig);
+
+  // Determine the currently active sticker(s) synchronized to voice-off
+  const activeList: typeof timedStickers = [];
+  if (showStickers && revealP > 0.06) {
+    let activeIdx = -1;
+    for (let i = 0; i < timedStickers.length; i++) {
+      if (elapsed >= timedStickers[i].trig) activeIdx = i;
+    }
+    if (activeIdx === -1 && timedStickers.length > 0 && elapsed >= 1.16) {
+      activeIdx = 0;
+    }
+    if (activeIdx >= 0) {
+      const cur = timedStickers[activeIdx];
+      // If previous sticker fired within 1.4s, pair them cleanly side-by-side (max 2)
+      if (activeIdx > 0 && cur.trig - timedStickers[activeIdx - 1].trig < 1.45 && elapsed - timedStickers[activeIdx - 1].trig < 2.8) {
+        activeList.push(timedStickers[activeIdx - 1], cur);
+      } else {
+        activeList.push(cur);
+      }
+    }
+  }
 
   const renderStickerBadge = (
     st: { emoji: string; label: string; color: string },
@@ -1794,22 +1793,22 @@ const ShowcaseOverlay: React.FC<{
           style={{
             backgroundColor: 'rgba(11, 20, 38, 0.92)',
             backdropFilter: 'blur(18px)',
-            border: `2.5px solid ${st.color}`,
+            border: `3px solid ${st.color}`,
             borderRadius: 999,
-            padding: '12px 26px',
+            padding: '16px 34px',
             display: 'flex',
             alignItems: 'center',
-            gap: 12,
-            fontSize: 30,
-            fontWeight: 800,
+            gap: 14,
+            fontSize: 34,
+            fontWeight: 900,
             letterSpacing: 1.2,
             color: '#FFFFFF',
             textTransform: 'uppercase',
             whiteSpace: 'nowrap',
-            boxShadow: `0 0 26px ${st.color}77, 0 14px 28px rgba(0,0,0,0.48)`,
+            boxShadow: `0 0 32px ${st.color}88, 0 16px 32px rgba(0,0,0,0.50)`,
           }}
         >
-          <span style={{ fontSize: 32 }}>{st.emoji}</span>
+          <span style={{ fontSize: 38 }}>{st.emoji}</span>
           <span>{st.label}</span>
         </div>
       ) : (
@@ -1820,14 +1819,14 @@ const ShowcaseOverlay: React.FC<{
             borderRadius: '50%',
             backgroundColor: 'rgba(11, 20, 38, 0.92)',
             backdropFilter: 'blur(18px)',
-            border: `3.5px solid ${st.color}`,
+            border: `4px solid ${st.color}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            boxShadow: `0 0 32px ${st.color}88, 0 16px 32px rgba(0,0,0,0.52), inset 0 1px 0 rgba(255,255,255,0.22)`,
+            boxShadow: `0 0 38px ${st.color}99, 0 18px 36px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.24)`,
           }}
         >
-          <span style={{ fontSize: Math.round(size * 0.50), lineHeight: 1 }}>{st.emoji}</span>
+          <span style={{ fontSize: Math.round(size * 0.52), lineHeight: 1 }}>{st.emoji}</span>
         </div>
       )}
     </div>
@@ -1835,14 +1834,14 @@ const ShowcaseOverlay: React.FC<{
 
   return (
     <>
-      {/* PHASE 2 BACKDROP: Royal-Blue Tactical Blueprint Grid (1001618751 / 1001618752 style) */}
+      {/* PHASE 2 BACKDROP: Royal-Blue Tactical Blueprint Grid */}
       {revealP > 0.01 ? (
         <div
           style={{
             position: 'absolute',
             inset: 0,
             opacity: revealP * 0.92,
-            background: 'radial-gradient(circle at 50% 34%, #0F2D6B 0%, #091A3E 54%, #050D1E 100%)',
+            background: 'radial-gradient(circle at 50% 36%, #0F2D6B 0%, #091A3E 54%, #050D1E 100%)',
             pointerEvents: 'none',
             zIndex: 8,
           }}
@@ -1862,7 +1861,7 @@ const ShowcaseOverlay: React.FC<{
               top: 210,
               left: 56,
               right: 56,
-              height: 830,
+              height: 820,
               borderRadius: 30,
               border: '1.5px solid rgba(148,197,255,0.16)',
             }}
@@ -1918,7 +1917,7 @@ const ShowcaseOverlay: React.FC<{
             }}
           />
         ) : null}
-        {/* Single entityName badge (shown ONLY during Phase 1 so it is never duplicated) */}
+        {/* Single entityName badge (Phase 1 only, never duplicated) */}
         {clip.entityName && heroBorderAlpha > 0.04 ? (
           <div
             style={{
@@ -1941,175 +1940,35 @@ const ShowcaseOverlay: React.FC<{
         ) : null}
       </div>
 
-      {/* PHASE 2: Centered Glowing Circular Stickers Row */}
-      {showStickers && revealP > 0.05 ? (
+      {/* PHASE 2: Dynamic Voice-Synced Glowing Circular Stickers (replacing bubbles) */}
+      {activeList.length > 0 ? (
         <div
           style={{
             position: 'absolute',
-            top: stickersTop,
+            top: 470,
             left: 56,
             right: 56,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: showText ? 26 : 38,
+            gap: showText ? 28 : 44,
             zIndex: 32,
             pointerEvents: 'none',
           }}
         >
-          {visStickers.map((st, i) => {
-            const stStart = 1.32 + i * 0.14;
-            const localFrame = Math.max(0, Math.round((elapsed - stStart) * fps));
-            const s = elapsed >= stStart ? spring({ frame: localFrame, fps, config: { damping: 9, stiffness: 205 } }) : 0;
-            const floatY = Math.sin(elapsed * 4.0 + i * 1.4) * 6;
-            const tilt = (i % 2 === 0 ? -7 : 7) + Math.sin(elapsed * 2.7 + i) * 1.1;
-            const discSize = visibleStats.length === 0 ? 156 : 138;
+          {activeList.map((st, posIdx) => {
+            const age = Math.max(0, elapsed - st.trig);
+            const localFrame = Math.round(age * fps);
+            const popS = spring({ frame: localFrame, fps, config: { damping: 9, stiffness: 210 } });
+            const floatY = Math.sin(elapsed * 4.2 + st.idx * 1.4) * 7;
+            const tilt = (st.idx % 2 === 0 ? -7 : 7) + Math.sin(elapsed * 2.8 + st.idx) * 1.2;
+            const discSize = activeList.length === 1 ? 186 : 160;
             return (
-              <div key={i} style={{ marginTop: floatY }}>
-                {renderStickerBadge(st, discSize, tilt, 0.22 + 0.78 * s, Math.min(1, s * 1.45))}
+              <div key={`${st.idx}-${posIdx}`} style={{ marginTop: floatY }}>
+                {renderStickerBadge(st, discSize, tilt, 0.20 + 0.80 * popS, Math.min(1, popS * 1.5))}
               </div>
             );
           })}
-        </div>
-      ) : null}
-
-      {/* PHASE 2: Centered Sleek Glassmorphic Stat Bubbles */}
-      {showBubbles && revealP > 0.08 ? (
-        <div
-          style={{
-            position: 'absolute',
-            top: statsTop,
-            left: 72,
-            right: 72,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: visibleStats.length >= 3 ? 16 : 22,
-            zIndex: 30,
-          }}
-        >
-          {visibleStats.map((st, idx) => {
-            const stStart = 1.42 + idx * 0.16;
-            if (elapsed < stStart) return null;
-            const localFrame = Math.round((elapsed - stStart) * fps);
-            const s = spring({ frame: localFrame, fps, config: { damping: 11, stiffness: 165 } });
-            const cntP = Math.min(1, Math.max(0, (elapsed - stStart) / 0.45));
-            const easeP = 1 - Math.pow(1 - cntP, 3);
-            const displayVal =
-              typeof st.num === 'number' && !isNaN(st.num)
-                ? `${st.prefix || ''}${formatCounter(st.num * easeP, st.valueText)}${st.suffix || ''}`
-                : `${st.prefix || ''}${st.valueText}${st.suffix || ''}`;
-            const cardIdle = Math.sin(elapsed * 2.4 + idx * 1.2) * 2.0;
-            const cardTransform = getStatCardMotion(clipSeed + idx * 2, s, idx % 2 === 0, cardIdle);
-            const isPct = (st.suffix || '').includes('%') && typeof st.num === 'number';
-            const ringR = 30;
-            const ringCirc = 2 * Math.PI * ringR;
-            const pctVal = isPct ? Math.min(100, Math.max(0, (st.num || 0) * easeP)) : 0;
-
-            return (
-              <div
-                key={idx}
-                style={{
-                  transform: cardTransform,
-                  opacity: Math.min(1, s * 1.35),
-                  background: 'linear-gradient(135deg, rgba(15,23,42,0.84), rgba(9,14,28,0.78))',
-                  backdropFilter: 'blur(22px)',
-                  borderRadius: 20,
-                  padding: visibleStats.length >= 3 ? '16px 24px' : '22px 26px',
-                  border: '1px solid rgba(255,255,255,0.14)',
-                  borderLeft: `4.5px solid ${st.accent}`,
-                  boxShadow: '0 14px 30px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.15)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 18,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 20, minWidth: 0 }}>
-                  <StatThumb st={st} size={visibleStats.length >= 3 ? 64 : 74} />
-                  <div style={{ minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontSize: 19,
-                        fontWeight: 800,
-                        color: st.accent,
-                        letterSpacing: 1.2,
-                        textTransform: 'uppercase',
-                      }}
-                    >
-                      {st.label}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: displayVal.length > 14 ? 30 : (visibleStats.length >= 3 ? 36 : 42),
-                        fontWeight: 900,
-                        lineHeight: 1.12,
-                        marginTop: 4,
-                        letterSpacing: -0.4,
-                      }}
-                    >
-                      {displayVal}
-                    </div>
-                  </div>
-                </div>
-                {isPct ? (
-                  <svg width={74} height={74} style={{ flexShrink: 0 }}>
-                    <circle cx={37} cy={37} r={ringR} stroke="rgba(255,255,255,0.14)" strokeWidth={7} fill="none" />
-                    <circle
-                      cx={37}
-                      cy={37}
-                      r={ringR}
-                      stroke={st.accent}
-                      strokeWidth={7}
-                      fill="none"
-                      strokeLinecap="round"
-                      strokeDasharray={ringCirc}
-                      strokeDashoffset={ringCirc * (1 - pctVal / 100)}
-                      transform="rotate(-90 37 37)"
-                    />
-                  </svg>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {/* Voice-synced Named Players strip when multiple players cited */}
-      {clip.mentionedPlayers && clip.mentionedPlayers.length >= 2 && revealP > 0.2 ? (
-        <MentionedPlayersStrip
-          players={clip.mentionedPlayers}
-          subtitle={clip.subtitle}
-          elapsed={elapsed}
-          duration={clip.duration}
-          fps={fps}
-          topPx={950}
-        />
-      ) : null}
-
-      {/* Headline Ribbon when no stat bubbles */}
-      {!showBubbles && clip.headline && revealP > 0.2 ? (
-        <div
-          style={{
-            position: 'absolute',
-            top: 905,
-            left: 58,
-            right: 58,
-            display: 'flex',
-            justifyContent: 'center',
-            opacity: Math.min(1, (revealP - 0.2) * 1.6),
-            transform: `translateY(${(1 - revealP) * 28}px)`,
-            zIndex: 28,
-          }}
-        >
-          <TiltedRibbon
-            text={clip.headline.toUpperCase()}
-            bg={theme.primary}
-            color={theme.textOnPrimary}
-            tilt={typeof dir.tiltDeg === 'number' ? dir.tiltDeg : -1.6}
-            fontSize={30}
-            glow={theme.glow}
-            maxWidth={940}
-          />
         </div>
       ) : null}
     </>
