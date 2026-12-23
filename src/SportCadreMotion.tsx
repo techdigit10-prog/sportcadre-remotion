@@ -106,6 +106,8 @@ export interface ClipPayload {
   callouts?: VoiceCallout[];
   mentionedPlayers?: { name: string; status: 'ABSENT' | 'CITÉ'; wordIdx: number }[];
   stickers?: { emoji: string; label: string; color: string; wordIdx: number }[];
+  stickerMode?: 'auto' | 'only' | 'off';
+  stickerShowText?: boolean;
 }
 
 export interface MotionProps {
@@ -236,6 +238,41 @@ const StatThumb: React.FC<{ st: MotionStat; size: number }> = ({ st, size }) => 
             objectFit: /stade|camp nou|bernabeu|montju/i.test(`${st.label} ${st.valueText}`) ? 'cover' : 'contain',
           }}
         />
+      </div>
+    );
+  }
+  const lblLower = String(st.label || '').toLowerCase();
+  const isClub = /club|adversaire|[ée]quipe|rival\s+club|championnat|ligue/i.test(lblLower);
+  const isPerson = /joueur|ailier|buteur|attaquant|milieu|d[ée]fenseur|gardien|coach|entra[îi]neur|acteur|rival|star|capitaine/i.test(lblLower);
+  if (isClub || isPerson) {
+    const initials = String(st.valueText || '').replace(/[^A-Za-zÀ-ÿ]/g, '').slice(0, 3).toUpperCase() || 'FC';
+    return (
+      <div
+        style={{
+          width: size,
+          height: size,
+          borderRadius: 16,
+          backgroundColor: 'rgba(11,20,38,0.88)',
+          border: `1.5px solid ${st.accent}99`,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          flexShrink: 0,
+          boxShadow: `inset 0 1px 0 rgba(255,255,255,0.16)`,
+        }}
+      >
+        {isClub ? (
+          <svg width={Math.round(size * 0.72)} height={Math.round(size * 0.72)} viewBox="0 0 64 64" fill="none">
+            <path d="M32 6L52 14V30C52 43.5 43.4 53.6 32 58C20.6 53.6 12 43.5 12 30V14L32 6Z" fill="rgba(15,45,107,0.9)" stroke={st.accent} strokeWidth="3.5" />
+            <path d="M16 18L32 11L48 18" stroke="rgba(255,255,255,0.35)" strokeWidth="2" />
+            <text x="32" y="39" textAnchor="middle" fill="#FFFFFF" fontSize="14" fontWeight="900" fontFamily="system-ui, sans-serif">{initials}</text>
+          </svg>
+        ) : (
+          <svg width={Math.round(size * 0.72)} height={Math.round(size * 0.72)} viewBox="0 0 64 64" fill="none">
+            <path d="M22 12L10 20L15 31L22 27V54H42V27L49 31L54 20L42 12C39 16 35.5 18 32 18C28.5 18 25 16 22 12Z" fill="rgba(15,45,107,0.9)" stroke={st.accent} strokeWidth="3.5" strokeLinejoin="round" />
+            <text x="32" y="42" textAnchor="middle" fill="#FFFFFF" fontSize="14" fontWeight="900" fontFamily="system-ui, sans-serif">{initials.slice(0, 2)}</text>
+          </svg>
+        )}
       </div>
     );
   }
@@ -383,45 +420,35 @@ const MotionStickers: React.FC<{
   elapsed: number;
   duration: number;
   fps: number;
-}> = ({ stickers, subtitle, elapsed, duration, fps }) => {
-  if (!stickers || !stickers.length) return null;
+  mode?: 'auto' | 'only' | 'off';
+  showText?: boolean;
+}> = ({ stickers, subtitle, elapsed, duration, fps, mode = 'auto', showText = false }) => {
+  if (mode === 'off' || !stickers || !stickers.length) return null;
   const totalWords = Math.max(1, String(subtitle || '').trim().split(/\s+/).filter(Boolean).length);
   const speechWin = Math.max(0.6, duration - 0.25);
-  let active: { emoji: string; label: string; color: string; wordIdx: number; idx: number } | null = null;
-  let activeAge = 0;
-  for (let i = 0; i < stickers.length; i++) {
-    const trig = Math.max(0.25, (stickers[i].wordIdx / totalWords) * speechWin - 0.15);
-    if (elapsed >= trig && elapsed <= trig + 2.8) {
-      active = { ...stickers[i], idx: i };
-      activeAge = elapsed - trig;
-    }
-  }
-  if (!active) return null;
-  const s = spring({ frame: Math.round(activeAge * fps), fps, config: { damping: 9, stiffness: 210 } });
-  const exitFade = activeAge > 2.35 ? Math.max(0, 1 - (activeAge - 2.35) / 0.45) : 1;
-  const floatY = Math.sin(elapsed * 5.2 + active.idx) * 6;
-  const isLeft = active.idx % 2 === 0;
-  const tilt = (isLeft ? -7 : 7) + Math.sin(elapsed * 3.1) * 1.1;
-  const showText = false;
-  return (
+
+  const renderBadge = (
+    st: { emoji: string; label: string; color: string },
+    size: number,
+    tiltDeg: number,
+    scaleVal: number,
+    opacityVal: number,
+    extraStyle?: React.CSSProperties
+  ) => (
     <div
       style={{
-        position: 'absolute',
-        top: 1090 + floatY,
-        left: isLeft ? 54 : undefined,
-        right: isLeft ? undefined : 54,
-        transform: `rotate(${tilt}deg) scale(${0.2 + 0.8 * s})`,
-        opacity: Math.min(1, s * 1.4) * exitFade,
-        zIndex: 60,
+        transform: `rotate(${tiltDeg}deg) scale(${scaleVal})`,
+        opacity: opacityVal,
         pointerEvents: 'none',
+        ...extraStyle,
       }}
     >
       {showText ? (
         <div
           style={{
-            backgroundColor: 'rgba(15, 23, 42, 0.84)',
+            backgroundColor: 'rgba(11, 20, 38, 0.90)',
             backdropFilter: 'blur(18px)',
-            border: `1.5px solid ${active.color}`,
+            border: `2.5px solid ${st.color}`,
             borderRadius: 999,
             padding: '10px 22px',
             display: 'flex',
@@ -433,32 +460,110 @@ const MotionStickers: React.FC<{
             color: '#FFFFFF',
             textTransform: 'uppercase',
             whiteSpace: 'nowrap',
-            boxShadow: `0 12px 26px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.18)`,
+            boxShadow: `0 0 22px ${st.color}66, 0 12px 26px rgba(0,0,0,0.45)`,
           }}
         >
-          <span style={{ fontSize: 30 }}>{active.emoji}</span>
-          <span>{active.label}</span>
+          <span style={{ fontSize: 30 }}>{st.emoji}</span>
+          <span>{st.label}</span>
         </div>
       ) : (
         <div
           style={{
-            backgroundColor: 'rgba(15, 23, 42, 0.78)',
+            width: size,
+            height: size,
+            borderRadius: '50%',
+            backgroundColor: 'rgba(11, 20, 38, 0.90)',
             backdropFilter: 'blur(18px)',
-            border: `1.5px solid ${active.color}`,
-            borderRadius: 999,
-            width: 78,
-            height: 78,
+            border: `3.5px solid ${st.color}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            boxShadow: `0 12px 26px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.18)`,
+            boxShadow: `0 0 28px ${st.color}77, 0 14px 28px rgba(0,0,0,0.48), inset 0 1px 0 rgba(255,255,255,0.20)`,
           }}
         >
-          <span style={{ fontSize: 40, lineHeight: 1 }}>{active.emoji}</span>
+          <span style={{ fontSize: Math.round(size * 0.50), lineHeight: 1 }}>{st.emoji}</span>
         </div>
       )}
     </div>
   );
+
+  // Sticker-only mode: royal-blue tactical grid blueprint backdrop (1001618751/1001618752 style)
+  if (mode === 'only') {
+    const vis = stickers.slice(0, 3);
+    return (
+      <div
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background: 'radial-gradient(circle at 50% 36%, #0F2D6B 0%, #091A3E 54%, #050D1E 100%)',
+          zIndex: 55,
+          pointerEvents: 'none',
+        }}
+      >
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            backgroundImage:
+              'linear-gradient(to right, rgba(148,197,255,0.08) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,197,255,0.08) 1px, transparent 1px)',
+            backgroundSize: '72px 72px',
+          }}
+        />
+        <div
+          style={{
+            position: 'absolute',
+            top: 210,
+            left: 62,
+            right: 62,
+            height: 760,
+            border: '1.5px solid rgba(148,197,255,0.16)',
+            borderRadius: 28,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 44,
+          }}
+        >
+          {vis.map((st, i) => {
+            const trig = Math.max(0.18, (st.wordIdx / totalWords) * speechWin - 0.15);
+            if (elapsed < trig) return null;
+            const s = spring({ frame: Math.round((elapsed - trig) * fps), fps, config: { damping: 9, stiffness: 200 } });
+            const floatY = Math.sin(elapsed * 4.2 + i * 1.4) * 8;
+            const tilt = (i % 2 === 0 ? -7 : 7) + Math.sin(elapsed * 2.8 + i) * 1.1;
+            return (
+              <div key={i} style={{ marginTop: floatY }}>
+                {renderBadge(st, 152, tilt, 0.25 + 0.75 * s, Math.min(1, s * 1.5))}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+
+  // Auto mix mode: sleek glowing circular side sticker with slight tilt
+  let active: { emoji: string; label: string; color: string; wordIdx: number; idx: number } | null = null;
+  let activeAge = 0;
+  for (let i = 0; i < stickers.length; i++) {
+    const trig = Math.max(0.25, (stickers[i].wordIdx / totalWords) * speechWin - 0.15);
+    if (elapsed >= trig && elapsed <= trig + 3.0) {
+      active = { ...stickers[i], idx: i };
+      activeAge = elapsed - trig;
+    }
+  }
+  if (!active) return null;
+  const s = spring({ frame: Math.round(activeAge * fps), fps, config: { damping: 9, stiffness: 210 } });
+  const exitFade = activeAge > 2.55 ? Math.max(0, 1 - (activeAge - 2.55) / 0.45) : 1;
+  const floatY = Math.sin(elapsed * 4.8 + active.idx) * 6;
+  const isLeft = active.idx % 2 === 0;
+  const tilt = (isLeft ? -7 : 7) + Math.sin(elapsed * 3.0) * 1.1;
+  return renderBadge(active, 114, tilt, 0.2 + 0.8 * s, Math.min(1, s * 1.4) * exitFade, {
+    position: 'absolute',
+    top: 1030 + floatY,
+    left: isLeft ? 58 : undefined,
+    right: isLeft ? undefined : 58,
+    zIndex: 60,
+  });
 };
 
 const MentionedPlayersStrip: React.FC<{
@@ -1765,6 +1870,8 @@ const ShowcaseOverlay: React.FC<{
           elapsed={elapsed}
           duration={clip.duration}
           fps={fps}
+          mode={clip.stickerMode || 'auto'}
+          showText={Boolean(clip.stickerShowText)}
         />
       ) : null}
 
