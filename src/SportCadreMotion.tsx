@@ -417,32 +417,25 @@ const MotionStickers: React.FC<{
     >
       <div
         style={{
-          backgroundColor: '#FFFFFF',
+          backgroundColor: 'rgba(15, 23, 42, 0.84)',
+          backdropFilter: 'blur(18px)',
+          border: `1.5px solid ${active.color}`,
           borderRadius: 999,
-          padding: 6,
-          boxShadow: `0 18px 34px rgba(0,0,0,0.55), 0 0 28px ${active.color}66`,
+          padding: '10px 22px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+          fontSize: 28,
+          fontWeight: 800,
+          letterSpacing: 1.2,
+          color: '#FFFFFF',
+          textTransform: 'uppercase',
+          whiteSpace: 'nowrap',
+          boxShadow: `0 12px 26px rgba(0,0,0,0.42), inset 0 1px 0 rgba(255,255,255,0.18)`,
         }}
       >
-        <div
-          style={{
-            backgroundColor: '#0F172A',
-            border: `4px solid ${active.color}`,
-            borderRadius: 999,
-            padding: '12px 26px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 12,
-            fontSize: 32,
-            fontWeight: 900,
-            letterSpacing: 1.5,
-            color: '#FFFFFF',
-            textTransform: 'uppercase',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          <span style={{ fontSize: 36 }}>{active.emoji}</span>
-          <span>{active.label}</span>
-        </div>
+        <span style={{ fontSize: 30 }}>{active.emoji}</span>
+        <span>{active.label}</span>
       </div>
     </div>
   );
@@ -1659,12 +1652,13 @@ const ShowcaseOverlay: React.FC<{
                 style={{
                   transform: cardTransform,
                   opacity: Math.min(1, s * 1.35),
-                  background: 'linear-gradient(135deg, rgba(14,23,42,0.94), rgba(7,12,24,0.90))',
-                  borderRadius: 22,
-                  padding: '18px 20px',
-                  border: `2px solid ${st.accent}`,
-                  borderLeft: `9px solid ${st.accent}`,
-                  boxShadow: `0 16px 30px rgba(0,0,0,0.6), 0 0 20px ${st.accent}33`,
+                  background: 'linear-gradient(135deg, rgba(15,23,42,0.76), rgba(9,14,28,0.68))',
+                  backdropFilter: 'blur(20px)',
+                  borderRadius: 18,
+                  padding: '16px 18px',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  borderLeft: `4px solid ${st.accent}`,
+                  boxShadow: '0 12px 26px rgba(0,0,0,0.36), inset 0 1px 0 rgba(255,255,255,0.14)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 16,
@@ -1831,13 +1825,13 @@ const ShowcaseOverlay: React.FC<{
                 style={{
                   transform: cardTransform,
                   opacity: Math.min(1, s * 1.35),
-                  background: 'linear-gradient(135deg, rgba(14,23,42,0.93), rgba(7,12,24,0.89))',
-                  backdropFilter: 'blur(14px)',
-                  borderRadius: 22,
-                  padding: stats.length <= 2 ? '30px 24px' : (compact ? '15px 18px' : '20px 22px'),
-                  border: `2px solid ${st.accent}`,
-                  borderLeft: `10px solid ${st.accent}`,
-                  boxShadow: `0 18px 34px rgba(0,0,0,0.62), 0 0 22px ${st.accent}33`,
+                  background: 'linear-gradient(135deg, rgba(15,23,42,0.76), rgba(9,14,28,0.68))',
+                  backdropFilter: 'blur(22px)',
+                  borderRadius: 18,
+                  padding: stats.length <= 2 ? '26px 22px' : (compact ? '14px 18px' : '18px 20px'),
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  borderLeft: `4px solid ${st.accent}`,
+                  boxShadow: '0 14px 28px rgba(0,0,0,0.38), inset 0 1px 0 rgba(255,255,255,0.15)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
