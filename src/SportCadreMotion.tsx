@@ -105,6 +105,7 @@ export interface ClipPayload {
   matchup?: MatchupData;
   callouts?: VoiceCallout[];
   mentionedPlayers?: { name: string; status: 'ABSENT' | 'CITÉ'; wordIdx: number }[];
+  stickers?: { emoji: string; label: string; color: string; wordIdx: number }[];
 }
 
 export interface MotionProps {
@@ -373,6 +374,77 @@ const CyclingPhoto: React.FC<{
         }}
       />
     </>
+  );
+};
+
+const MotionStickers: React.FC<{
+  stickers: { emoji: string; label: string; color: string; wordIdx: number }[];
+  subtitle: string;
+  elapsed: number;
+  duration: number;
+  fps: number;
+}> = ({ stickers, subtitle, elapsed, duration, fps }) => {
+  if (!stickers || !stickers.length) return null;
+  const totalWords = Math.max(1, String(subtitle || '').trim().split(/\s+/).filter(Boolean).length);
+  const speechWin = Math.max(0.6, duration - 0.25);
+  let active: { emoji: string; label: string; color: string; wordIdx: number; idx: number } | null = null;
+  let activeAge = 0;
+  for (let i = 0; i < stickers.length; i++) {
+    const trig = Math.max(0.25, (stickers[i].wordIdx / totalWords) * speechWin - 0.15);
+    if (elapsed >= trig && elapsed <= trig + 2.8) {
+      active = { ...stickers[i], idx: i };
+      activeAge = elapsed - trig;
+    }
+  }
+  if (!active) return null;
+  const s = spring({ frame: Math.round(activeAge * fps), fps, config: { damping: 9, stiffness: 210 } });
+  const exitFade = activeAge > 2.35 ? Math.max(0, 1 - (activeAge - 2.35) / 0.45) : 1;
+  const floatY = Math.sin(elapsed * 5.2 + active.idx) * 6;
+  const tilt = (active.idx % 2 === 0 ? -6 : 5.5) + Math.sin(elapsed * 3.1) * 1.1;
+  const isLeft = active.idx % 2 === 0;
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        top: 1090 + floatY,
+        left: isLeft ? 54 : undefined,
+        right: isLeft ? undefined : 54,
+        transform: `rotate(${tilt}deg) scale(${0.2 + 0.8 * s})`,
+        opacity: Math.min(1, s * 1.4) * exitFade,
+        zIndex: 60,
+        pointerEvents: 'none',
+      }}
+    >
+      <div
+        style={{
+          backgroundColor: '#FFFFFF',
+          borderRadius: 999,
+          padding: 6,
+          boxShadow: `0 18px 34px rgba(0,0,0,0.55), 0 0 28px ${active.color}66`,
+        }}
+      >
+        <div
+          style={{
+            backgroundColor: '#0F172A',
+            border: `4px solid ${active.color}`,
+            borderRadius: 999,
+            padding: '12px 26px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 12,
+            fontSize: 32,
+            fontWeight: 900,
+            letterSpacing: 1.5,
+            color: '#FFFFFF',
+            textTransform: 'uppercase',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <span style={{ fontSize: 36 }}>{active.emoji}</span>
+          <span>{active.label}</span>
+        </div>
+      </div>
+    </div>
   );
 };
 
@@ -1671,6 +1743,16 @@ const ShowcaseOverlay: React.FC<{
           </div>
         ) : null}
       </div>
+
+      {clip.stickers && clip.stickers.length > 0 ? (
+        <MotionStickers
+          stickers={clip.stickers}
+          subtitle={clip.subtitle}
+          elapsed={elapsed}
+          duration={clip.duration}
+          fps={fps}
+        />
+      ) : null}
 
       {/* Voice-synced Named Players / Absents badges (works even without extra player photos) */}
       {clip.mentionedPlayers && clip.mentionedPlayers.length >= 2 ? (
