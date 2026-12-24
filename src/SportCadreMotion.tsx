@@ -2040,7 +2040,7 @@ const ShowcaseOverlay: React.FC<{
     const ck = canonEntityKey(nm);
     if (isEntity && nm && !/^\d/.test(nm) && nm.length <= 26 && !ENTITY_STOPWORDS.has(nmLow) && !seenEnt.has(ck)) {
       seenEnt.add(ck);
-      const isClub = /fc|real|psg|bar[çc]a|madrid|city|arsenal|bayern|juve|milan|inter|chelsea|liverpool|club|[ée]quipe|lazio|monaco|om|ol|dortmund/i.test(`${nm} ${s.label}`);
+      const isClub = /\b(?:fc|real|psg|bar[çc]a|barcelone|madrid|city|arsenal|bayern|juve|milan|inter|chelsea|liverpool|club|[ée]quipe|lazio|monaco|om|ol|dortmund|liga|ligue|fifa|uefa|coupe|champions|mundo|sport|marca|as|equipe|camp\s*nou|bernabeu|stade|stadium)\b/i.test(`${nm} ${s.label}`);
       entityItems.push({
         name: nm,
         kind: isClub ? 'club' : 'player',
@@ -2104,14 +2104,30 @@ const ShowcaseOverlay: React.FC<{
     }
   }
 
+  // Pick up to 2 voice-synced entities (split persons vs clubs)
+  const visibleEntitiesPre = entityItems
+    .filter((ent) => {
+      const trig = Math.max(1.22, (ent.wordIdx / Math.max(1, totalWords)) * speechWin - 0.15);
+      return elapsed >= trig;
+    })
+    .slice(-2);
+  const hasVisiblePerson = visibleEntitiesPre.some((e) => e.kind === 'player');
+  const hasVisibleClub = visibleEntitiesPre.some((e) => e.kind === 'club');
+
   // Dynamic vertical layout so nothing overlaps!
   const hasLowerModule = Boolean(detectedFormation || hasKpis || wantsChart);
-  const stickersTop = hasLowerModule ? 256 : 455;
-  const discBase = hasLowerModule ? (activeList.length <= 2 ? 122 : (activeList.length <= 4 ? 104 : 92)) : (activeList.length === 1 ? 174 : (activeList.length <= 3 ? 144 : 122));
+  const stickersTop = hasLowerModule ? 256 : (hasVisiblePerson ? 345 : 455);
+  const discBase = hasLowerModule
+    ? (activeList.length <= 2 ? 122 : (activeList.length <= 4 ? 104 : 92))
+    : (hasVisiblePerson ? (activeList.length === 1 ? 148 : 118) : (activeList.length === 1 ? 174 : (activeList.length <= 3 ? 144 : 122)));
   const kpiTop = 430;
   const formationTop = hasKpis ? 565 : 435;
   const chartTop = hasKpis ? 610 : 455;
-  const entityTop = 875;
+  // v30: Smart position for rounded-square player/coach/president portraits & club bubbles
+  const personSize = hasLowerModule ? 168 : 226;
+  const entityTop = hasLowerModule
+    ? 865
+    : (hasVisiblePerson ? (hasVisibleClub ? 635 : 675) : 760);
 
   const renderStickerBadge = (
     st: { emoji: string; label: string; color: string },
@@ -2407,24 +2423,25 @@ const ShowcaseOverlay: React.FC<{
         />
       ) : null}
 
-      {/* PHASE 2E: Voice-Synced Club / Player Bubbles (Logo / Photo + Name) */}
+      {/* PHASE 2E (v30): Rounded-Square Portraits for Players/Coach/President + Pill Bubbles for Clubs */}
       {visibleEntities.length > 0 && revealP > 0.12 ? (
         <div
           style={{
             position: 'absolute',
             top: entityTop,
-            left: 56,
-            right: 56,
+            left: 48,
+            right: 48,
             display: 'flex',
+            flexWrap: hasLowerModule ? 'nowrap' : 'wrap',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 20,
+            gap: 24,
             zIndex: 34,
           }}
         >
           {visibleEntities.map((ent, idx) => {
             const trig = Math.max(1.22, (ent.wordIdx / Math.max(1, totalWords)) * speechWin - 0.15);
-            const s = spring({ frame: Math.max(0, Math.round((elapsed - trig) * fps)), fps, config: { damping: 10, stiffness: 190 } });
+            const s = spring({ frame: Math.max(0, Math.round((elapsed - trig) * fps)), fps, config: { damping: 11, stiffness: 185 } });
             const fakeStat: MotionStat = {
               label: ent.kind === 'club' ? 'CLUB' : 'JOUEUR',
               valueText: ent.name,
@@ -2433,6 +2450,79 @@ const ShowcaseOverlay: React.FC<{
               thumbDataUrl: ent.thumbDataUrl,
               thumbKind: ent.kind === 'club' ? 'crest' : 'player',
             };
+            if (ent.kind === 'player') {
+              const initials = ent.name
+                .split(/\s+/)
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((w) => w[0]?.toUpperCase() || '')
+                .join('') || '⚽';
+              const isCoachOrPres = /coach|entra[îi]neur|pr[ée]sident|laporta|flick|ancelotti|guardiola|arteta|enrique|xavi|deco|al-?khela/i.test(ent.name);
+              return (
+                <div
+                  key={`${ent.name}-${idx}`}
+                  style={{
+                    position: 'relative',
+                    width: personSize,
+                    height: personSize,
+                    borderRadius: 24,
+                    overflow: 'hidden',
+                    transform: `translateY(${(1 - s) * 26}px) scale(${0.86 + 0.14 * s})`,
+                    opacity: Math.min(1, s * 1.45),
+                    background: 'linear-gradient(160deg, #1E3A8A 0%, #0B1426 100%)',
+                    border: `2.5px solid ${ent.accent}`,
+                    boxShadow: `0 18px 36px rgba(0,0,0,0.55), 0 0 24px ${ent.accent}44`,
+                    flexShrink: 0,
+                  }}
+                >
+                  {ent.thumbDataUrl ? (
+                    <Img
+                      src={ent.thumbDataUrl}
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        objectPosition: 'top center',
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: Math.round(personSize * 0.30),
+                        fontWeight: 900,
+                        color: '#E2E8F0',
+                        letterSpacing: 2,
+                      }}
+                    >
+                      {initials}
+                    </div>
+                  )}
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      padding: '22px 10px 10px',
+                      background: 'linear-gradient(180deg, rgba(5,13,30,0) 0%, rgba(5,13,30,0.92) 72%)',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 800, color: ent.accent, letterSpacing: 1, textTransform: 'uppercase', lineHeight: 1.1 }}>
+                      {isCoachOrPres ? 'DIRIGEANT / COACH' : 'JOUEUR CITÉ'}
+                    </div>
+                    <div style={{ fontSize: hasLowerModule ? 17 : 20, fontWeight: 900, color: '#FFFFFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 2 }}>
+                      {ent.name}
+                    </div>
+                  </div>
+                </div>
+              );
+            }
             return (
               <div
                 key={`${ent.name}-${idx}`}
@@ -2454,7 +2544,7 @@ const ShowcaseOverlay: React.FC<{
                 <StatThumb st={fakeStat} size={52} />
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: 12, fontWeight: 800, color: ent.accent, letterSpacing: 1, textTransform: 'uppercase' }}>
-                    {ent.kind === 'club' ? 'CLUB CITÉ' : 'JOUEUR CITÉ'}
+                    CLUB CITÉ
                   </div>
                   <div style={{ fontSize: 22, fontWeight: 900, color: '#FFFFFF', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {ent.name}
