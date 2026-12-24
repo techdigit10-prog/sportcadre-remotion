@@ -1328,6 +1328,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
           top: 96,
           left: '50%',
           transform: `translateX(-50%) translateY(${(1 - enterSpring) * -40}px) scale(${enterSpring})`,
+          zIndex: 50,
         }}
       >
         <TiltedRibbon
@@ -1454,6 +1455,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
           letterSpacing: 3,
           color: 'rgba(255,255,255,0.34)',
           textTransform: 'uppercase',
+          zIndex: 55,
         }}
       >
         @LEBARCA24H
@@ -1470,6 +1472,7 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
             display: 'flex',
             justifyContent: 'center',
             pointerEvents: 'none',
+            zIndex: 60,
           }}
         >
           <div
@@ -2050,27 +2053,27 @@ const ShowcaseOverlay: React.FC<{
     return { ...st, trig, idx };
   }).sort((a, b) => a.trig - b.trig);
 
+  // v24 Persistent Explainer Sticker Board: triggered stickers STAY visible (never disappear!)
   const activeList: typeof timedStickers = [];
+  const seenStkKey = new Set<string>();
   if (showStickers && revealP > 0.06) {
-    let activeIdx = -1;
     for (let i = 0; i < timedStickers.length; i++) {
-      if (elapsed >= timedStickers[i].trig) activeIdx = i;
-    }
-    if (activeIdx === -1 && timedStickers.length > 0 && elapsed >= 1.16) activeIdx = 0;
-    if (activeIdx >= 0) {
-      const cur = timedStickers[activeIdx];
-      if (activeIdx > 0 && cur.label !== timedStickers[activeIdx - 1].label && cur.emoji !== timedStickers[activeIdx - 1].emoji && cur.trig - timedStickers[activeIdx - 1].trig < 1.45 && elapsed - timedStickers[activeIdx - 1].trig < 2.8) {
-        activeList.push(timedStickers[activeIdx - 1], cur);
-      } else {
-        activeList.push(cur);
+      const item = timedStickers[i];
+      if (elapsed >= item.trig && !seenStkKey.has(item.emoji)) {
+        seenStkKey.add(item.emoji);
+        activeList.push(item);
+        if (activeList.length >= 6) break;
       }
+    }
+    if (activeList.length === 0 && timedStickers.length > 0 && elapsed >= 1.16) {
+      activeList.push(timedStickers[0]);
     }
   }
 
   // Dynamic vertical layout so nothing overlaps!
   const hasLowerModule = Boolean(detectedFormation || hasKpis || wantsChart);
   const stickersTop = hasLowerModule ? 256 : 455;
-  const discBase = hasLowerModule ? (activeList.length === 1 ? 132 : 118) : (activeList.length === 1 ? 184 : 158);
+  const discBase = hasLowerModule ? (activeList.length <= 2 ? 122 : (activeList.length <= 4 ? 104 : 92)) : (activeList.length === 1 ? 174 : (activeList.length <= 3 ? 144 : 122));
   const kpiTop = 430;
   const formationTop = hasKpis ? 565 : 435;
   const chartTop = hasKpis ? 610 : 455;
@@ -2252,9 +2255,10 @@ const ShowcaseOverlay: React.FC<{
             left: 56,
             right: 56,
             display: 'flex',
+            flexWrap: 'wrap',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: showText ? 24 : 38,
+            gap: showText ? '18px 22px' : '26px 34px',
             zIndex: 33,
             pointerEvents: 'none',
           }}
