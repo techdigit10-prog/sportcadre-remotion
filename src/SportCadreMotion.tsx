@@ -2089,9 +2089,9 @@ const ShowcaseOverlay: React.FC<{
   const revealRaw = canReveal ? Math.min(1, Math.max(0, (elapsed - 1.05) / 0.40)) : 1;
   const revealP = revealRaw * revealRaw * (3 - 2 * revealRaw);
 
-  const heroBgOpacity = 1 - revealP * 0.84;
-  const heroScale = (0.94 + 0.06 * imgSpring) * (1 + revealP * 0.10);
-  const heroBlur = revealP * 14;
+  const heroBgOpacity = 1 - revealP * 0.22;
+  const heroScale = (0.94 + 0.06 * imgSpring) * (1 + revealP * 0.12);
+  const heroBlur = revealP * 18;
   const heroFrameW = interpolate(revealP, [0, 1], [840, 1080]);
   const heroFrameH = interpolate(revealP, [0, 1], [780, 1920]);
   const heroFrameTop = interpolate(revealP, [0, 1], [230, 0]);
@@ -2210,40 +2210,20 @@ const ShowcaseOverlay: React.FC<{
 
   return (
     <>
-      {/* PHASE 2 BACKDROP: Royal-Blue Tactical Blueprint Grid */}
+      {/* PHASE 2 BACKDROP (v34): Soft Dark Scrim over Blurred Hero Photo (no blueprint grid) */}
       {revealP > 0.01 ? (
         <div
           style={{
             position: 'absolute',
             inset: 0,
-            opacity: revealP * 0.97,
-            background: 'radial-gradient(circle at 50% 36%, #0F2D6B 0%, #091A3E 54%, #050D1E 100%)',
+            opacity: revealP,
+            background: 'linear-gradient(180deg, rgba(5,10,22,0.52) 0%, rgba(6,12,26,0.36) 44%, rgba(4,8,18,0.70) 80%, rgba(3,6,14,0.84) 100%)',
             pointerEvents: 'none',
-            zIndex: 8,
+            zIndex: 14,
           }}
         >
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              backgroundImage:
-                'linear-gradient(to right, rgba(148,197,255,0.085) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,197,255,0.085) 1px, transparent 1px)',
-              backgroundSize: '72px 72px',
-            }}
-          />
-          <div
-            style={{
-              position: 'absolute',
-              top: 210,
-              left: 56,
-              right: 56,
-              height: 820,
-              borderRadius: 30,
-              border: '1.5px solid rgba(148,197,255,0.18)',
-            }}
-          />
-          {/* v25 Editorial paper/grain texture (subtle, non-strobing) */}
-          <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.055, pointerEvents: 'none' }}>
+          {/* Subtle editorial grain */}
+          <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.04, pointerEvents: 'none' }}>
             <filter id="scGrain">
               <feTurbulence type="fractalNoise" baseFrequency="0.72" numOctaves="2" stitchTiles="stitch" />
             </filter>
@@ -2265,7 +2245,7 @@ const ShowcaseOverlay: React.FC<{
           border: `3px solid ${heroBorderAlpha > 0.02 ? theme.secondary : 'transparent'}`,
           boxShadow: heroBorderAlpha > 0.02 ? `0 28px 60px rgba(0,0,0,0.78), 0 0 36px ${theme.glow}` : 'none',
           opacity: heroBgOpacity,
-          filter: heroBlur > 0.2 ? `blur(${heroBlur.toFixed(1)}px) saturate(1.15)` : 'none',
+          filter: heroBlur > 0.2 ? `blur(${heroBlur.toFixed(1)}px) brightness(0.48) saturate(1.18)` : 'none',
           transform: `translateX(-50%) scale(${heroScale})`,
           backgroundColor: '#0B1220',
           zIndex: revealP > 0.35 ? 10 : 22,
