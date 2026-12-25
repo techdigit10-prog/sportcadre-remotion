@@ -242,7 +242,7 @@ const StatThumb: React.FC<{ st: MotionStat; size: number }> = ({ st, size }) => 
     );
   }
   const lblLower = String(st.label || '').toLowerCase();
-  const isClub = /club|adversaire|[ée]quipe|rival\s+club|championnat|ligue/i.test(lblLower);
+  const isClub = /club|adversaire|[ée]quipe|rival\s+club|championnat|ligue|champions|coupe|newcastle|clasico/i.test(`${lblLower} ${String(st.valueText || '').toLowerCase()}`);
   const isPerson = /joueur|ailier|buteur|attaquant|milieu|d[ée]fenseur|gardien|coach|entra[îi]neur|acteur|rival|star|capitaine/i.test(lblLower);
   if (isClub || isPerson) {
     const initials = String(st.valueText || '').replace(/[^A-Za-zÀ-ÿ]/g, '').slice(0, 3).toUpperCase() || 'FC';
@@ -1115,7 +1115,11 @@ const ClipScene: React.FC<{ clip: ClipPayload; actuFootLogoDataUrl?: string }> =
   const speechWin = Math.max(0.4, clip.duration - 0.18);
   const activeWord = Math.min(totalWords - 1, Math.floor((elapsed / speechWin) * totalWords));
 
-  const duels = clip.duels || [];
+  const _badDuelName = (nm?: string) => {
+    const t = String(nm || '').trim().toLowerCase();
+    return !t || t.length < 2 || /^(?:adversaire|d[ée]couvrez|inconnu|rival|autre|joueur|club|[ée]quipe|regardez|voici)$/.test(t);
+  };
+  const duels = (clip.duels || []).filter((d: any) => d && !_badDuelName(d.leftName) && !_badDuelName(d.rightName) && String(d.leftName).toLowerCase() !== String(d.rightName).toLowerCase());
   const stats = clip.stats || [];
   const duel = duels[0];
   const dir: ClipDirection = clip.direction || {};
@@ -2040,7 +2044,7 @@ const ShowcaseOverlay: React.FC<{
     const ck = canonEntityKey(nm);
     if (isEntity && nm && !/^\d/.test(nm) && nm.length <= 26 && !ENTITY_STOPWORDS.has(nmLow) && !seenEnt.has(ck)) {
       seenEnt.add(ck);
-      const isClub = /\b(?:fc|real|psg|bar[çc]a|barcelone|madrid|city|arsenal|bayern|juve|milan|inter|chelsea|liverpool|club|[ée]quipe|lazio|monaco|om|ol|dortmund|liga|ligue|fifa|uefa|coupe|champions|mundo|sport|marca|as|equipe|camp\s*nou|bernabeu|stade|stadium)\b/i.test(`${nm} ${s.label}`);
+      const isClub = /\b(?:fc|real|psg|bar[çc]a|barcelone|madrid|city|manchester|arsenal|bayern|juve|juventus|milan|inter|chelsea|liverpool|newcastle|tottenham|benfica|porto|ajax|napoli|roma|sevilla|s[ée]ville|valencia|valence|villarreal|betis|sociedad|atletico|atl[ée]tico|clasico|cl[áa]sico|club|[ée]quipe|lazio|monaco|om|ol|dortmund|liga|ligue|fifa|uefa|coupe|champions|mundo|sport|marca|as|equipe|camp\s*nou|bernabeu|stade|stadium)\b/i.test(`${nm} ${s.label}`);
       entityItems.push({
         name: nm,
         kind: isClub ? 'club' : 'player',
@@ -2061,6 +2065,21 @@ const ShowcaseOverlay: React.FC<{
         kind: 'player',
         wordIdx: mp.wordIdx || 0,
         accent: mp.status === 'ABSENT' ? '#F97316' : '#38BDF8',
+      });
+    }
+  }
+  // v33: Ensure main player/coach/president portrait appears in rounded-square card in blueprint phase
+  if (!entityItems.some((e) => e.kind === 'player') && clip.entityName) {
+    const mainNm = String(clip.entityName).trim();
+    const mainLow = mainNm.toLowerCase();
+    const mainIsClub = /\b(?:fc|real|psg|bar[çc]a|barcelone|madrid|city|manchester|arsenal|bayern|juve|juventus|milan|inter|chelsea|liverpool|newcastle|tottenham|benfica|porto|ajax|napoli|roma|sevilla|s[ée]ville|valencia|valence|villarreal|betis|sociedad|atletico|atl[ée]tico|clasico|cl[áa]sico|club|[ée]quipe|liga|ligue|fifa|uefa|coupe|champions|mundo|sport|marca|camp\s*nou|bernabeu|stade|stadium|actu\s*foot|actualit[ée]|inconnu)\b/i.test(mainNm);
+    if (!mainIsClub && mainNm.length >= 3 && mainNm.length <= 28 && !ENTITY_STOPWORDS.has(mainLow)) {
+      entityItems.unshift({
+        name: mainNm,
+        kind: 'player',
+        thumbDataUrl: clip.mediaDataUrl,
+        wordIdx: 0,
+        accent: '#FFE135',
       });
     }
   }
@@ -2447,7 +2466,7 @@ const ShowcaseOverlay: React.FC<{
               valueText: ent.name,
               accent: ent.accent,
               wordIdx: ent.wordIdx,
-              thumbDataUrl: ent.thumbDataUrl,
+              thumbDataUrl: (ent.kind === 'club' && /champions\s*league/i.test(ent.name)) ? undefined : ent.thumbDataUrl,
               thumbKind: ent.kind === 'club' ? 'crest' : 'player',
             };
             if (ent.kind === 'player') {
@@ -2457,7 +2476,7 @@ const ShowcaseOverlay: React.FC<{
                 .slice(0, 2)
                 .map((w) => w[0]?.toUpperCase() || '')
                 .join('') || '⚽';
-              const isCoachOrPres = /coach|entra[îi]neur|pr[ée]sident|laporta|flick|ancelotti|guardiola|arteta|enrique|xavi|deco|al-?khela/i.test(ent.name);
+              const isCoachOrPres = /\b(?:coach|entra[îi]neur|pr[ée]sident|laporta|flick|ancelotti|guardiola|arteta|enrique|xavi\s+hern[áa]ndez|deco|al-?khela[ïi]?fi?)\b|^xavi$/i.test(ent.name.trim());
               return (
                 <div
                   key={`${ent.name}-${idx}`}
